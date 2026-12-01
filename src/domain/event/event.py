@@ -5,7 +5,6 @@ from src.domain.event.base import DomainEvent
 
 
 @dataclass(
-    frozen=True,
     slots=True,
     kw_only=True,
 )
