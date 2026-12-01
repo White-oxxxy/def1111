@@ -7,17 +7,8 @@ from datetime import (
     UTC,
     datetime,
 )
-from uuid import UUID
 
-from src.domain.values.base import SimpleValueObject
-
-
-@dataclass(
-    frozen=True,
-    slots=True,
-)
-class EntityIdValue(SimpleValueObject[UUID]):
-    _value: UUID
+from src.domain.values.entity import EntityIdValue
 
 
 @dataclass(
@@ -53,19 +44,16 @@ class TimestampEntity(
     Entity[EntityIdValue],
     ABC,
 ):
-    created_at: datetime = field(
-        default_factory=lambda: datetime.now(UTC),
-        init=False
-    )
-    updated_at: datetime | None = field(default=None, init=False)
+    _created_at: datetime = field(default_factory=lambda: datetime.now(UTC), init=False)
+    _updated_at: datetime | None = field(default=None, init=False)
 
     @property
     def get_created_time(self) -> datetime:
-        return self.created_at
+        return self._created_at
 
     @property
     def get_updated_time(self) -> datetime | None:
-        return self.updated_at
+        return self._updated_at
 
     def _touch(self) -> None:
-        self.updated_at = datetime.now(tz=UTC)
+        self._updated_at = datetime.now(tz=UTC)
