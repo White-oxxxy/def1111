@@ -88,6 +88,21 @@ class InvalidNumberTypeException(ValueObjectException):
     eq=False,
     slots=True,
 )
+class NumberIsntIntegerException(ValueObjectException):
+    current_number: Number
+    
+    @property
+    def message(self) -> str:
+        message = f"Number must be integer! Current number type is {type(self.current_number)}"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    eq=False,
+    slots=True,
+)
 class NotPositiveNumberException(ValueObjectException):
     value: Number
 

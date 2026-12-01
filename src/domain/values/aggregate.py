@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from functools import total_ordering
 
 from src.domain.values.base import SimpleValueObject
+from src.domain.values.exception import NumberIsntIntegerException
 from src.domain.values.validators import is_positive
 
 
@@ -15,6 +16,10 @@ class AggregateVersion(SimpleValueObject[int]):
 
     def validate(self) -> None:
         is_positive(value=self.value)
+
+        if not(isinstance(self._value, int)):
+            
+            raise NumberIsntIntegerException(current_number=self._value)
 
     def bump(self) -> AggregateVersion:
 
