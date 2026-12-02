@@ -7,7 +7,7 @@ from src.domain.values.base import SimpleValueObject
     frozen=True,
     slots=True,
 )
-class GuildDiscordIdValue(SimpleValueObject):
+class GuildDiscordIdValue(SimpleValueObject[str]):
     _value: str
 
     def validate(self) -> None:

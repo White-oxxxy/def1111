@@ -3,8 +3,10 @@ from datetime import datetime
 
 from src.domain.event.activity import ActivityDomainEvent
 from src.domain.values.channel import ChannelDiscordIdValue
-from src.domain.values.guild import GuildDiscordIdValue
-from src.domain.values.message import MessageDiscordIdValue
+from src.domain.values.message.base import (
+    MessageContentValue,
+    MessageDiscordIdValue,
+)
 from src.domain.values.user import UserDiscordIdValue
 from src.domain.values.webhook import WebhookDiscordIdValue
 
@@ -24,8 +26,10 @@ class MessageDomainEvent(ActivityDomainEvent):
 )
 class MessageOriginRecordedDomainEvent(MessageDomainEvent):
     sent_at: datetime
+    edited_at: datetime
     author_discord_id: UserDiscordIdValue | None = None
     webhook_discord_id: WebhookDiscordIdValue | None = None
+    content: MessageContentValue | None = None
 
 
 @dataclass(
@@ -51,6 +55,7 @@ class MessageDiscoveredInHistoryDomainEvent(MessageOriginRecordedDomainEvent):
 class MessageEditedDomainEvent(MessageDomainEvent):
     event_name = "analytics.message.edited"
     author_discord_id: UserDiscordIdValue | None = None
+    content: MessageContentValue | None = None
 
 
 @dataclass(

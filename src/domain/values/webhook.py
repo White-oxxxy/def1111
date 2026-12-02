@@ -7,7 +7,7 @@ from src.domain.values.base import SimpleValueObject
     frozen=True,
     slots=True,
 )
-class WebhookDiscordIdValue(SimpleValueObject):
+class WebhookDiscordIdValue(SimpleValueObject[str]):
     _value: str
 
     def validate(self) -> None:
