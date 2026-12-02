@@ -29,9 +29,61 @@ class AggregateException(
     slots=True,
     eq=False,
 )
-class AggregateAlreadyExistException(DomainException):
+class AggregateAlreadyExistException(AggregateException):
     @property
     def message(self) -> str:
         message = "Aggregate already exist!"
 
+        return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class RehydrateFromEmptyStreamException(AggregateException):
+    @property
+    def message(self) -> str:
+        message = "Cannot rehydrate an empty stream"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class InvalidFisrtEventVersionException(AggregateException):
+    @property
+    def message(self) -> str:
+        message = "Invalid first event version!"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class DifferentAggregatesEventsInStreamException(AggregateException):
+    @property
+    def message(self) -> str:
+        message = "Events from different streams"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class EventsVersionArentConsecutiveException(AggregateException):
+    @property
+    def message(self) -> str:
+        message = "Event versions are not consecutive"
+    
         return message

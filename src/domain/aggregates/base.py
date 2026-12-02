@@ -3,6 +3,12 @@ from copy import copy
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from src.domain.aggregates.exception import (
+    DifferentAggregatesEventsInStreamException,
+    EventsVersionArentConsecutiveException,
+    InvalidFisrtEventVersionException,
+    RehydrateFromEmptyStreamException,
+)
 from src.domain.entities.base import TimestampEntity
 from src.domain.event.base import DomainEvent
 from src.domain.values.aggregate import AggregateVersion
@@ -41,7 +47,7 @@ class Aggregate(
     ) -> Aggregate:
         if not events:
             
-            raise ValueError("Cannot rehydrate an empty stream")
+            raise RehydrateFromEmptyStreamException()
         
         history = sorted(events, key=lambda event: event.aggregate_version)
         first = history[0]
@@ -49,7 +55,7 @@ class Aggregate(
         
         if first_version not in (0, 1):
             
-            raise ValueError("Invalid first event version")
+            raise InvalidFisrtEventVersionException()
         
         aggregate = cls(id=first.aggregate_id)
         aggregate._created_at = first.created_at
@@ -57,11 +63,11 @@ class Aggregate(
         for offset, event in enumerate(history):
             if event.aggregate_id != first.aggregate_id:
                 
-                raise ValueError("History contains events from different streams")
+                raise DifferentAggregatesEventsInStreamException()
                 
             if event.aggregate_version.value != first_version + offset:
                 
-                raise ValueError("Event versions are not consecutive")
+                raise EventsVersionArentConsecutiveException()
         
             aggregate._when(event)
             aggregate._version = event.aggregate_version
@@ -79,7 +85,7 @@ class Aggregate(
     ) -> None:
         if event.aggregate_id != self.id:
             
-            raise ValueError("Event belongs to a different stream")
+            raise DifferentAggregatesEventsInStreamException()
         
         event.aggregate_version = self._version.bump()
         self._when(event)
