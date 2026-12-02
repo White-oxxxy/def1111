@@ -39,32 +39,62 @@ class Aggregate(
         cls, 
         events: list[DomainEvent],
     ) -> Aggregate:
-        aggregate: Aggregate = cls.__new__(cls)
-
-        events.sort(key=lambda x: x.aggregate_version)
-        aggregate._events = []
-
-        for event in events:
-            aggregate._when(event=event)
-
-        event_with_max_version: DomainEvent = max(
-            events, key=lambda e: e.aggregate_version,
-        )
-        max_version: int = event_with_max_version.aggregate_version.value
-
-        aggregate._loaded_version = AggregateVersion(max_version)
-        aggregate._version = AggregateVersion(max_version)
-
+        if not events:
+            
+            raise ValueError("Cannot rehydrate an empty stream")
+        
+        history = sorted(events, key=lambda event: event.aggregate_version)
+        first = history[0]
+        first_version = first.aggregate_version.value
+        
+        if first_version not in (0, 1):
+            
+            raise ValueError("Invalid first event version")
+        
+        aggregate = cls(id=first.aggregate_id)
+        aggregate._created_at = first.created_at
+        
+        for offset, event in enumerate(history):
+            if event.aggregate_id != first.aggregate_id:
+                
+                raise ValueError("History contains events from different streams")
+                
+            if event.aggregate_version.value != first_version + offset:
+                
+                raise ValueError("Event versions are not consecutive")
+        
+            aggregate._when(event)
+            aggregate._version = event.aggregate_version
+            
+            if offset:
+                aggregate._updated_at = event.created_at
+        
+        aggregate._loaded_version = aggregate._version
+        
         return aggregate
         
     def _apply(
         self, 
         event: DomainEvent,
     ) -> None:
-        event.aggregate_version = AggregateVersion(self._version.value)
-        self.register_event(event=event)
+        if event.aggregate_id != self.id:
+            
+            raise ValueError("Event belongs to a different stream")
+        
+        event.aggregate_version = self._version.bump()
         self._when(event)
-        self._bump_version()
+        self.register_event(event)
+        self._version = event.aggregate_version
+    
+        if (
+            self._loaded_version.value == 0 
+            and len(self._events) == 1 
+            and self._version.value == 1 
+            and self._updated_at is None
+        ):
+                self._created_at = min(self._created_at, event.created_at)
+                return
+        self._updated_at = event.created_at
     
     def _when(
         self, 
