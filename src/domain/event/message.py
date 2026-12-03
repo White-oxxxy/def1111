@@ -26,10 +26,10 @@ class MessageDomainEvent(ActivityDomainEvent):
 )
 class MessageOriginRecordedDomainEvent(MessageDomainEvent):
     sent_at: datetime
-    edited_at: datetime
+    edited_at: datetime | None = None
+    content: MessageContentValue | None = None
     author_discord_id: UserDiscordIdValue | None = None
     webhook_discord_id: WebhookDiscordIdValue | None = None
-    content: MessageContentValue | None = None
 
 
 @dataclass(
@@ -37,7 +37,7 @@ class MessageOriginRecordedDomainEvent(MessageDomainEvent):
     slots=True,
 )
 class MessageCreatedDomainEvent(MessageOriginRecordedDomainEvent):
-    event_name = "analitycs.message.created"
+    event_name = "analytics.message.created"
 
 
 @dataclass(
@@ -54,8 +54,8 @@ class MessageDiscoveredInHistoryDomainEvent(MessageOriginRecordedDomainEvent):
 )
 class MessageEditedDomainEvent(MessageDomainEvent):
     event_name = "analytics.message.edited"
-    author_discord_id: UserDiscordIdValue | None = None
     content: MessageContentValue | None = None
+    author_discord_id: UserDiscordIdValue | None = None
 
 
 @dataclass(

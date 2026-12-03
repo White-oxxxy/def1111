@@ -20,7 +20,7 @@ class ActivityDomainEvent(DomainEvent):
 
     discord_guild_id: GuildDiscordIdValue
     observed_at: datetime
-    occurred_at: datetime
+    occurred_at: datetime | None = None
     aggregate_version: AggregateVersion = field(
         default_factory=AggregateVersion.initial
     )
@@ -31,4 +31,4 @@ class ActivityDomainEvent(DomainEvent):
 
     @property
     def effective_at(self) -> datetime:
-        return self.observed_at or self.occurred_at
+        return self.occurred_at or self.observed_at
