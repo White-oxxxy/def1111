@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.15"
 dependencies = [
     "adaptix>=3.0.0b12",
+    "dishka>=1.10.1",
     "faststream>=0.7.9",
     "msgspec>=0.23.0",
     "structlog>=26.1.0",
