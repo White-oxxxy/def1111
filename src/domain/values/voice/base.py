@@ -1,0 +1,30 @@
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TypedDict
+
+from src.domain.values.base import CompositeValueObject
+from src.domain.values.entity import EntityIdValue
+from src.domain.values.guild import GuildDiscordIdValue
+from src.domain.values.user import UserDiscordIdValue
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class VoiceFlagsValue(CompositeValueObject):
+    muted: bool = False
+    deafened: bool = False
+    self_muted: bool = False
+    self_deafened: bool = False
+    suppressed: bool = False
+
+    def validate(self) -> None:
+        return 
+
+
+class VoiceEventContext(TypedDict):
+    aggregate_id: EntityIdValue
+    guild_id: GuildDiscordIdValue
+    user_id: UserDiscordIdValue
+    observed_at: datetime
