@@ -111,3 +111,33 @@ class NotPositiveNumberException(ValueObjectException):
         message = f"Value must be positive! Got {self.value}"
 
         return message
+
+
+@dataclass(
+    frozen=True,
+    eq=False,
+    slots=True,
+)
+class UnsupportedCompositeValueTypeException(ValueObjectException):
+    @property
+    def message(self) -> str:
+        message = "Cannot create composite value object without fields!"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    eq=False,
+    slots=True,
+)
+class UnsupportedSimpleValueTypeException(ValueObjectException):
+    class_name: str
+
+    @property
+    def message(self) -> str:
+        message = (
+            f"{self.class_name} must declare '_value' with a concrete runtime type"
+        )
+
+        return message

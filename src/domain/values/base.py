@@ -8,7 +8,11 @@ from typing import (
     TypeVar,
 )
 
-from src.domain.values.exception import EmptyValueException
+from src.domain.values.exception import (
+    EmptyValueException,
+    UnsupportedCompositeValueTypeException,
+    UnsupportedSimpleValueTypeException,
+)
 
 
 @dataclass(
@@ -19,13 +23,16 @@ class BaseValueObject(ABC):
     def __post_init__(self) -> None:
         cls = type(self)
 
-        annotations = getattr(cls, "__annotations__", {})
-        value_type = annotations.get("_value")
+        if cls.__name__ != "CompositeValueObject":
+            annotations = getattr(cls, "__annotations__", {})
+            value_type = annotations.get("_value")
 
-        if value_type is None:
-            raise TypeError(
-                f"{cls.__name__} must declare '_value' with a concrete runtime type"
-            )
+            if value_type is None:
+                raise UnsupportedSimpleValueTypeException(class_name=cls.__name__)
+        else:
+            annotations = getattr(cls, "__annotations__", {})
+            if not annotations:
+                raise UnsupportedCompositeValueTypeException()
 
         self.validate()
 
@@ -67,4 +74,6 @@ class SimpleValueObject[ValueType](BaseValueObject):
     frozen=True,
     slots=True,
 )
-class CompositeValueObject(BaseValueObject): ...
+class CompositeValueObject(BaseValueObject):
+    def __post_init__(self) -> None:
+        self.validate()

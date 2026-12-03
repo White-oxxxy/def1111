@@ -38,7 +38,7 @@ class ReactionRemovedDomainEvent(ReactionDomainEvent):
     reaction: ReactionKeyValue
 
 
-dataclass(
+@dataclass(
     kw_only=True,
     slots=True,
 )
@@ -46,7 +46,7 @@ class ReactionsClearedDomainEvent(ReactionDomainEvent):
     event_name = "analytics.reaction.cleared"
 
 
-dataclass(
+@dataclass(
     kw_only=True,
     slots=True,
 )
@@ -55,7 +55,7 @@ class EmojiReactionsClearedDomainEvent(ReactionDomainEvent):
     emoji: EmojiKeyValue
 
 
-dataclass(
+@dataclass(
     kw_only=True,
     slots=True,
 )
@@ -64,7 +64,7 @@ class ReactionStateSnapshotRecordedDomainEvent(ReactionDomainEvent):
     reactions: frozenset[ReactionKeyValue]
 
 
-dataclass(
+@dataclass(
     kw_only=True,
     slots=True,
 )
