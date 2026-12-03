@@ -86,6 +86,6 @@ class VoiceChannelLeftDomainEvent(VoiceDomainEvent):
     kw_only=True,
     slots=True,
 )
-class VoiceChannelObservationInterrupted(VoiceDomainEvent):
+class VoiceChannelObservationInterruptedDomainEvent(VoiceDomainEvent):
     event_name = "analytics.voice.channel_observation_interrupted"
     previous_channel_discord_id: ChannelDiscordIdValue
