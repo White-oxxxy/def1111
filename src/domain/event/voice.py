@@ -35,8 +35,8 @@ class VoicePresenceDiscoveredDomainEvent(VoiceStateRecordedDomainEvent):
     kw_only=True,
     slots=True,
 )
-class VoicePresenceReconcliedDomainEvent(VoiceStateRecordedDomainEvent):
-    event_name = "analytics.voice.presence_discovered"
+class VoicePresenceReconciledDomainEvent(VoiceStateRecordedDomainEvent):
+    event_name = "analytics.voice.presence_reconciled"
 
 
 @dataclass(

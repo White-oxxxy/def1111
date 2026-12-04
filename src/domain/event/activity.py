@@ -18,7 +18,7 @@ from src.domain.values.guild import GuildDiscordIdValue
 class ActivityDomainEvent(DomainEvent):
     event_name: ClassVar[str]
 
-    discord_guild_id: GuildDiscordIdValue
+    guild_discord_id: GuildDiscordIdValue
     observed_at: datetime
     occurred_at: datetime | None = None
     aggregate_version: AggregateVersion = field(

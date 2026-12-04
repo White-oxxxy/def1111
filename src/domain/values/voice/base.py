@@ -25,6 +25,6 @@ class VoiceFlagsValue(CompositeValueObject):
 
 class VoiceEventContext(TypedDict):
     aggregate_id: EntityIdValue
-    guild_id: GuildDiscordIdValue
-    user_id: UserDiscordIdValue
+    guild_discord_id: GuildDiscordIdValue
+    user_discord_id: UserDiscordIdValue
     observed_at: datetime

@@ -61,3 +61,16 @@ class EventTypeIsntBelongToVoiceException(VoiceAggregateException):
         message = "Expected a voice's event"
 
         return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class VoicesChannelDiscordIdCannotBeNoneException(VoiceAggregateException):
+    @property
+    def message(self) -> str:
+        message = "Channel discord id cannot be NONE!"
+
+        return message

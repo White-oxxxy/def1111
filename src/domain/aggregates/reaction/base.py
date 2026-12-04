@@ -58,7 +58,7 @@ class MessageReactionAggregate(ActivityAggregate):
         self._check_stream(event=event)
     
         key = (
-            event.discord_guild_id,
+            event.guild_discord_id,
             event.channel_discord_id,
             event.message_discord_id,
         )
