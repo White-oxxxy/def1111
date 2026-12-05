@@ -141,10 +141,12 @@ class MessageAggregate(ActivityAggregate):
         match event:
             case MessageCreatedDomainEvent():
                 if self.sent_at is None:
-                    self.sent_at = event.sent_at
-                if event.author_discord_id is not None:
+                        self.sent_at = event.sent_at
+                
+                if self.author_discord_id is None:
                     self.author_discord_id = event.author_discord_id
-                if event.webhook_discord_id is not None:
+                
+                if self.webhook_discord_id is None:
                     self.webhook_discord_id = event.webhook_discord_id
                 
                 self._update_content(
@@ -154,10 +156,12 @@ class MessageAggregate(ActivityAggregate):
                 
             case MessageDiscoveredInHistoryDomainEvent():
                 if self.sent_at is None:
-                    self.sent_at = event.sent_at
-                if event.author_discord_id is not None:
+                        self.sent_at = event.sent_at
+                
+                if self.author_discord_id is None:
                     self.author_discord_id = event.author_discord_id
-                if event.webhook_discord_id is not None:
+                
+                if self.webhook_discord_id is None:
                     self.webhook_discord_id = event.webhook_discord_id
                 
                 self._update_content(
