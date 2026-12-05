@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 from src.domain.event.base import DomainEvent
 from src.domain.values.aggregate import AggregateVersion
 from src.domain.values.entity import EntityIdValue
-from src.infra.event_store.exception import EventNotRegisteredException
+from src.infra.adapters.event_store.exception import EventNotRegisteredException
 
 
 class DomainEventTypeMap:

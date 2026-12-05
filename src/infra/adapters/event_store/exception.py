@@ -4,7 +4,7 @@ from abc import (
 )
 from dataclasses import dataclass
 
-from src.infra.exception import InfraException
+from src.infra.adapters.exception import InfraAdaptersException
 
 
 @dataclass(
@@ -13,7 +13,7 @@ from src.infra.exception import InfraException
     eq=False,
 )
 class EventStoreImplException(
-    InfraException,
+    InfraAdaptersException,
     ABC,
 ):
     @property
