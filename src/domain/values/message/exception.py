@@ -34,3 +34,55 @@ class MediaTypeNotExistException(MessageValueException):
         message = f"Media type: {self.media_type} does not exist"
 
         return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class EmptyMessageContentException(MessageValueException):
+    @property
+    def message(self) -> str:
+        message = "Message without text or any media!"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class UnsupportedCollectionTypeForMediaException(MessageValueException):
+    @property
+    def message(self) -> str:
+        message = "Unsupported collection type!"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class UnsupportedMediaKindException(MessageValueException):
+    @property
+    def message(self) -> str:
+        message = "Unsupported media kind!"
+
+        return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class UnsupportedMediaSourceException(MessageValueException):
+    @property
+    def message(self) -> str:
+        message = "Unsupported media source!"
+
+        return message

@@ -23,7 +23,9 @@ from src.domain.values.guild import GuildDiscordIdValue
 from src.domain.values.message.base import (
     MessageContentValue,
     MessageDiscordIdValue,
+    MessageTextValue,
 )
+from src.domain.values.message.media import MessageMediaValue
 from src.domain.values.user import UserDiscordIdValue
 from src.domain.values.webhook import WebhookDiscordIdValue
 
@@ -42,7 +44,8 @@ class MessageAggregate(ActivityAggregate):
     webhook_discord_id: WebhookDiscordIdValue | None = None
     content: MessageContentValue | None = None
     deleted_at: datetime | None = None
-    content_updated_at: datetime | None = None
+    text_updated_at: datetime | None = None
+    media_updated_at: datetime | None = None
     sent_at: datetime | None = None
 
     def observe(
@@ -83,29 +86,63 @@ class MessageAggregate(ActivityAggregate):
 
     def _should_update_content(
         self,
-        content: MessageContentValue | None, 
+        content: MessageContentValue | None,
         content_at: datetime,
     ) -> bool:
         return (
             self.deleted_at is None
             and content is not None
             and (
-                self.content_updated_at is None
-                or content_at > self.content_updated_at
+                self._should_update_text(content, content_at)
+                or self._should_update_media(content, content_at)
             )
+        )
+
+    def _should_update_text(
+        self,
+        content: MessageContentValue,
+        content_at: datetime,
+    ) -> bool:
+        return content.text is not None and (
+            self.text_updated_at is None or content_at > self.text_updated_at
+        )
+
+    def _should_update_media(
+        self,
+        content: MessageContentValue,
+        content_at: datetime,
+    ) -> bool:
+        return content.media is not None and (
+            self.media_updated_at is None or content_at > self.media_updated_at
         )
     
     def _update_content(
-        self, 
-        content: MessageContentValue | None, 
+        self,
+        content: MessageContentValue | None,
         content_at: datetime,
     ) -> None:
-        if self._should_update_content(
-            content, 
-            content_at,
-        ):
-            self.content = content
-            self.content_updated_at = content_at
+        if content is None or self.deleted_at is not None:
+            return
+    
+        update_text: bool = self._should_update_text(content, content_at)
+        update_media: bool = self._should_update_media(content, content_at)
+    
+        if not (update_text or update_media):
+            return
+    
+        current: MessageContentValue | None = self.content
+        text: MessageTextValue | None = current.text if current is not None else None
+        media: tuple[MessageMediaValue, ...] | None = current.media if current is not None else None
+    
+        if update_text:
+            text = content.text
+            self.text_updated_at = content_at
+    
+        if update_media:
+            media = content.media
+            self.media_updated_at = content_at
+    
+        self.content = MessageContentValue(text=text, media=media)
 
     
     def _validate_event(
@@ -184,7 +221,8 @@ class MessageAggregate(ActivityAggregate):
             case MessageDeletedDomainEvent():
                 self.deleted_at = event.effective_at
                 self.content = None
-                self.content_updated_at = None
+                self.text_updated_at = None
+                self.media_updated_at = None
 
             case _:
                 raise UnsupportedMessageEventException(event=event)
