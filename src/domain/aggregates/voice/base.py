@@ -6,6 +6,7 @@ from datetime import datetime
 
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.aggregates.voice.exception import (
+    ConnectedVoiceFlagsRequiredException,
     EventTypeIsntBelongToVoiceException,
     UnsupportedVoiceEventException,
     VoiceObrevationDifferentStreamException,
@@ -77,6 +78,9 @@ class VoiceAggregate(ActivityAggregate):
             "observed_at": observed_at,
         }
         if flags is None:
+            if channel_discord_id is not None:
+                raise ConnectedVoiceFlagsRequiredException()
+        
             flags = VoiceFlagsValue()
 
         event: VoiceDomainEvent

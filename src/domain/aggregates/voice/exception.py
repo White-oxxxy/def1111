@@ -74,3 +74,16 @@ class VoicesChannelDiscordIdCannotBeNoneException(VoiceAggregateException):
         message = "Channel discord id cannot be NONE!"
 
         return message
+
+
+@dataclass(
+    frozen=True, 
+    slots=True, 
+    eq=False,
+)
+class ConnectedVoiceFlagsRequiredException(VoiceAggregateException):
+    @property
+    def message(self) -> str:
+        message = "Voice flags are required for an observation with a channel"
+        
+        return message 
