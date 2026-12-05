@@ -170,7 +170,10 @@ class MessageAggregate(ActivityAggregate):
                 )
                 
             case MessageEditedDomainEvent():
-                if event.author_discord_id is not None:
+                if (
+                    self.author_discord_id is None
+                    and event.author_discord_id is not None
+                ):
                     self.author_discord_id = event.author_discord_id
                 
                 self._update_content(
