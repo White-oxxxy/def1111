@@ -22,7 +22,7 @@ class MessageAggregateException(
         return message
 
 
-dataclass(
+@dataclass(
     frozen=True,
     slots=True,
     eq=False,
@@ -72,5 +72,18 @@ class DifferentMessagesEventsException(MessageAggregateException):
     @property
     def message(self) -> str:
         message = "Message Discord ID cannot change"
+
+        return message
+
+
+@dataclass(
+    frozen=True, 
+    slots=True, 
+    eq=False,
+)
+class DifferentMessagesGuildIdException(MessageAggregateException):
+    @property
+    def message(self) -> str:
+        message = "Message guild cannot change"
 
         return message
