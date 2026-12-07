@@ -11,5 +11,5 @@ class MessageBroker(ABC):
         self,
         key: str | None,
         queue_name: str,
-        message: Message,
+        p_message: Message,
     ) -> None: ...
