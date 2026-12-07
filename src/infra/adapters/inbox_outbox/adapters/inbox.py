@@ -142,7 +142,7 @@ class SQLAlchemyInboxAdapter(Inbox):
                 },
             )
 
-            raise InboxMessageNotFoundException(event_id=str(event_id))
+            raise InboxMessageNotFoundException(event_id=event_id)
 
         try:
             await self._session.flush()
@@ -193,7 +193,7 @@ class SQLAlchemyInboxAdapter(Inbox):
                 },
             )
 
-            raise InboxMessageNotFoundException(event_id=str(event_id))
+            raise InboxMessageNotFoundException(event_id=event_id)
 
         try:
             await self._session.flush()

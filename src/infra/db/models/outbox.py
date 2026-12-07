@@ -3,6 +3,7 @@ from datetime import (
     datetime,
 )
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import Index
 from sqlalchemy.orm import (
@@ -14,11 +15,8 @@ from sqlalchemy.sql.sqltypes import (
     DateTime,
     Enum,
 )
-from uuid_utils import (
-    UUID,
-    uuid7,
-)
 
+from src.domain.uuid7 import uuid7_native
 from src.infra.adapters.inbox_outbox.message import MessageStatus
 from src.infra.db.models.base import TimedBaseModel
 
@@ -28,7 +26,7 @@ class OutboxMessageModel(TimedBaseModel):
 
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
-        default_factory=uuid7,
+        default=uuid7_native,
     )
     event_id: Mapped[UUID] = mapped_column(
         unique=True,

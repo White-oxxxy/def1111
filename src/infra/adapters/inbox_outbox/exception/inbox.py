@@ -3,8 +3,7 @@ from abc import (
     abstractmethod,
 )
 from dataclasses import dataclass
-
-from uuid_utils import UUID
+from uuid import UUID
 
 from src.infra.adapters.exception import InfraAdaptersException
 
@@ -47,7 +46,7 @@ class InboxMessageAlreadyExistException(InboxException):
     eq=False,
 )
 class InboxMessageNotFoundException(InboxException):
-    event_id: str
+    event_id: UUID
 
     @property
     def message(self) -> str:

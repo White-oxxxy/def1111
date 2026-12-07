@@ -1,5 +1,5 @@
 from adaptix import P
-from adaptix.conversion import get_converter, link
+from adaptix.conversion import allow_unlinked_optional, get_converter, link
 
 from src.infra.adapters.inbox_outbox.message import InboxMessage
 from src.infra.db.models.inbox import InboxMessageModel
@@ -7,7 +7,10 @@ from src.infra.db.models.inbox import InboxMessageModel
 convert_inbox_message_to_model = get_converter(
     src=InboxMessage,
     dst=InboxMessageModel,
-    recipe=[link(P[InboxMessage].created_at, P[InboxMessageModel].event_created_at)]
+    recipe=[
+        link(P[InboxMessage].created_at, P[InboxMessageModel].event_created_at),
+        allow_unlinked_optional(P[InboxMessageModel].updated_at),
+    ],
 )
 
 convert_inbox_model_to_message = get_converter(

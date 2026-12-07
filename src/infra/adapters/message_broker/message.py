@@ -1,13 +1,12 @@
 from typing import Any
+from uuid import UUID
 
 from msgspec import (
     Struct,
     field,
 )
-from uuid_utils import (
-    UUID,
-    uuid7,
-)
+
+from src.domain.uuid7 import uuid7_native
 
 
 class Message(
@@ -15,7 +14,7 @@ class Message(
     frozen=True,
     kw_only=True,
 ):
-    id: UUID = field(default_factory=uuid7)
+    id: UUID = field(default_factory=uuid7_native)
     body: bytes | Any
     partition: int | None = None
     timestamp_ms: int | None = None

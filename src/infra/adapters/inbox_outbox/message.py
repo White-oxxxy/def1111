@@ -8,11 +8,9 @@ from datetime import (
 )
 from enum import StrEnum
 from typing import Any
+from uuid import UUID
 
-from uuid_utils import (
-    UUID,
-    uuid7,
-)
+from src.domain.uuid7 import uuid7_native
 
 
 class MessageStatus(StrEnum):
@@ -29,7 +27,7 @@ class MessageStatus(StrEnum):
     kw_only=True,
 )
 class OutboxMessage:
-    id: UUID = field(default_factory=uuid7)
+    id: UUID = field(default_factory=uuid7_native)
     event_id: UUID
     event_type: str
     aggregate_id: str
@@ -48,7 +46,7 @@ class OutboxMessage:
     kw_only=True,
 )
 class InboxMessage:
-    id: UUID = field(default_factory=uuid7)
+    id: UUID = field(default_factory=uuid7_native)
     event_id: UUID
     event_type: str
     aggregate_id: str

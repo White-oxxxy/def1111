@@ -4,11 +4,9 @@ from datetime import (
     UTC,
     datetime,
 )
+from uuid import UUID
 
-from uuid_utils import (
-    UUID,
-    uuid7,
-)
+from src.domain.uuid7 import uuid7_native
 
 
 @dataclass(
@@ -17,7 +15,7 @@ from uuid_utils import (
     slots=True,
 )
 class BaseIntegrationEvent(ABC):
-    event_id: UUID = field(default_factory=uuid7)
+    event_id: UUID = field(default_factory=uuid7_native)
     event_type: str
     aggregate_id: str
     aggregate_type: str
