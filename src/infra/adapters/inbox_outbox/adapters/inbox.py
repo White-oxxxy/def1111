@@ -26,6 +26,7 @@ from src.infra.adapters.inbox_outbox.message import (
     InboxMessage,
     MessageStatus,
 )
+from src.infra.adapters.inbox_outbox.ports.inbox import Inbox
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
 from src.infra.db.convertors.inbox import InboxMessageModelConvertor
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class SQLAlchemyInboxImpl:
+class SQLAlchemyInboxAdapter(Inbox):
     _session: AsyncSession
     _model_message_convertor: InboxMessageModelConvertor
     _integration_event_message_convertor: IntegrationEventInboxMessageConvertor

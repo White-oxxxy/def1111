@@ -30,6 +30,7 @@ from src.infra.adapters.inbox_outbox.message import (
     MessageStatus,
     OutboxMessage,
 )
+from src.infra.adapters.inbox_outbox.ports.outbox import Outbox
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.message_broker.integration_event import (
     BaseIntegrationEvent,
@@ -41,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class SQLAlchemyOutboxImpl:
+class SQLAlchemyOutboxAdapter(Outbox):
     _session: AsyncSession
     _model_message_convertor: OutboxMessageModelConvertor
     _domain_event_message_convertor: DomainEventOutboxMessageConvertor
