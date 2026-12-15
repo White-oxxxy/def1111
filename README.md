@@ -11,11 +11,18 @@
 | Kafka | `just kafka` | `just kafka-down` | `127.0.0.1:9092` | `kafka:29092` |
 | Schema Registry | `just registry` | `just registry-down` | [Список схем](http://127.0.0.1:8081/subjects) | `http://schema_registry:8081` |
 | CockroachDB | `just cockroach` | `just cockroach-down` | `127.0.0.1:26257` | `cockroach:26257` |
+| Elasticsearch | `just elastic` | `just elastic-down` | `http://127.0.0.1:9200` | `http://elasticsearch:9200` |
 | S3 (Moto) | `just s3` | `just s3-down` | `http://127.0.0.1:5000` | `http://s3:5000` |
 
 `just registry` запускает и Kafka. Для управления всеми сервисами используйте `just up`, `just ps` и `just down`. Для просмотра логов выполните `just logs` или, например, `just logs kafka`.
 
 Команда `just sql` открывает SQL-консоль CockroachDB. [Веб-интерфейс](http://127.0.0.1:8080) доступен на порту 8080. Локальные CockroachDB и Moto хранят данные в памяти до остановки. Kafka и схемы сохраняются в томе Docker.
+
+## Elasticsearch
+
+Для ленты сообщений используются `ELASTICSEARCH_URL` (по умолчанию `http://127.0.0.1:9200`), `ELASTICSEARCH_MESSAGE_INDEX` (`analytics-messages-v1`) и необязательный `ELASTICSEARCH_API_KEY`. Локальный контейнер работает без авторизации.
+
+При первом получении `MessageProjectionWriter` через Dishka адаптер создаёт отсутствующий индекс. Перед запуском отдельного процесса чтения подготовьте индекс. Запись принимает полный снимок сообщения с версией агрегата. Изменения видны в поиске после обновления индекса.
 
 ## Protobuf
 
@@ -38,7 +45,7 @@ uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"
 
 ## Тесты
 
-Нужны Python 3.15 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry и Moto. Каждый тест БД работает в отдельной схеме.
+Нужны Python 3.15 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Каждый тест БД работает в отдельной схеме.
 
 | Команда | Что запускает |
 | --- | --- |

@@ -45,6 +45,12 @@ s3:
 s3-down:
     {{ infra }} stop s3
 
+elastic:
+    {{ infra }} up -d --wait elasticsearch
+
+elastic-down:
+    {{ infra }} stop elasticsearch
+
 test-docker:
     {{ compose }} -f docker_compose/tests.yaml run --build --rm tests
 

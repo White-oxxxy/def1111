@@ -12,12 +12,15 @@ services:
         condition: service_healthy
       cockroach:
         condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
       s3:
         condition: service_healthy
     environment:
       TEST_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       TEST_SCHEMA_REGISTRY_URL: http://schema_registry:8081
       TEST_COCKROACH_URL: cockroachdb+asyncpg://root@cockroach:26257/defaultdb
+      TEST_ELASTICSEARCH_URL: http://elasticsearch:9200
       TEST_S3_ENDPOINT_URL: http://s3:5000
     volumes:
       - ../tests:/app/tests:ro
