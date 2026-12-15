@@ -26,6 +26,10 @@ root=src/infra/adapters/message_broker/protobuf
 uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"/v*/*.proto
 ```
 
+## Хранение медиа
+
+Для работы с медиа укажите имя существующего бакета в `S3_BUCKET` и регион в `AWS_DEFAULT_REGION`. Для S3-совместимого сервиса можно задать `S3_ENDPOINT_URL`. Клиент использует стандартные источники учётных данных AWS, включая профиль, роль или переменные `AWS_ACCESS_KEY_ID` и `AWS_SECRET_ACCESS_KEY`.
+
 ## Тесты
 
 Для запуска всех тестов в Docker выполните команду из корня проекта. Compose сам запустит Kafka и Schema Registry.
