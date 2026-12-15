@@ -1,0 +1,25 @@
+include:
+  - compose.yaml
+
+services:
+  tests:
+    build:
+      context: ..
+      args:
+        UV_NO_DEV: "false"
+    depends_on:
+      schema_registry:
+        condition: service_healthy
+      cockroach:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    environment:
+      TEST_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      TEST_SCHEMA_REGISTRY_URL: http://schema_registry:8081
+      TEST_COCKROACH_URL: cockroachdb+asyncpg://root@cockroach:26257/defaultdb
+      TEST_S3_ENDPOINT_URL: http://s3:5000
+    volumes:
+      - ../tests:/app/tests:ro
+      - ../pyproject.toml:/app/pyproject.toml:ro
+    command: ["python", "-m", "pytest", "-p", "no:cacheprovider", "-v", "tests"]

@@ -20,40 +20,5 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
 
-  schema_registry:
-    image: confluentinc/cp-schema-registry:7.8.0
-    depends_on:
-      - kafka
-    restart: on-failure
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/subjects"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-    ports:
-      - "127.0.0.1:8081:8081"
-    environment:
-      SCHEMA_REGISTRY_HOST_NAME: schema_registry
-      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
-      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:29092
-      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 1
-
-  registry-tests:
-    profiles: ["test"]
-    build:
-      context: ..
-      args:
-        UV_NO_DEV: "false"
-    depends_on:
-      schema_registry:
-        condition: service_healthy
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      SCHEMA_REGISTRY_URL: http://schema_registry:8081
-      RUN_KAFKA_E2E: "1"
-    volumes:
-      - ../tests:/app/tests:ro
-    command: ["python", "-m", "unittest", "discover", "-s", "tests", "-v"]
-
 volumes:
   kafka-data:
