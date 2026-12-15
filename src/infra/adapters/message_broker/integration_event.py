@@ -17,6 +17,7 @@ from src.domain.uuid7 import uuid7_native
 class BaseIntegrationEvent(ABC):
     event_id: UUID = field(default_factory=uuid7_native)
     event_type: str
+    event_version: int = 1
     aggregate_id: str
     aggregate_type: str
     aggregate_version: int | None = None
