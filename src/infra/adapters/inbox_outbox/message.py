@@ -30,6 +30,7 @@ class OutboxMessage:
     id: UUID = field(default_factory=uuid7_native)
     event_id: UUID
     event_type: str
+    event_version: int = 1
     aggregate_id: str
     aggregate_type: str
     aggregate_version: int | None = None
@@ -49,6 +50,7 @@ class InboxMessage:
     id: UUID = field(default_factory=uuid7_native)
     event_id: UUID
     event_type: str
+    event_version: int = 1
     aggregate_id: str
     aggregate_type: str
     aggregate_version: int | None = None

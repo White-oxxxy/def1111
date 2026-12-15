@@ -1,5 +1,10 @@
 from adaptix import P
-from adaptix.conversion import allow_unlinked_optional, get_converter, link
+from adaptix.conversion import (
+    allow_unlinked_optional,
+    get_converter,
+    link,
+    link_constant,
+)
 
 from src.infra.adapters.inbox_outbox.message import OutboxMessage
 from src.infra.db.models.outbox import OutboxMessageModel
@@ -9,6 +14,7 @@ convert_outbox_message_to_model = get_converter(
     dst=OutboxMessageModel,
     recipe=[
         link(P[OutboxMessage].created_at, P[OutboxMessageModel].event_created_at),
+        link_constant(P[OutboxMessageModel].created_at, value=None),
         allow_unlinked_optional(P[OutboxMessageModel].updated_at),
     ],
 )

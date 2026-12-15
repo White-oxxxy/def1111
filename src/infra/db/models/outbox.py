@@ -33,6 +33,11 @@ class OutboxMessageModel(TimedBaseModel):
         nullable=False,
     )
     event_type: Mapped[str] = mapped_column(nullable=False)
+    event_version: Mapped[int] = mapped_column(
+        nullable=False,
+        default=1,
+        server_default="1",
+    )
     aggregate_id: Mapped[str] = mapped_column(nullable=False)
     aggregate_type: Mapped[str] = mapped_column(nullable=False)
     aggregate_version: Mapped[int | None] = mapped_column(nullable=True)
