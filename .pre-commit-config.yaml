@@ -15,15 +15,15 @@ repos:
         pass_filenames: false
 
       - id: pytest
-        name: pytest (without e2e)
-        entry: sh -c 'PYTHONPATH=src uv run pytest -q -m "not e2e"'
+        name: pytest (unit and contract)
+        entry: uv run --locked pytest -q tests/unit tests/contract
         language: system
         pass_filenames: false
         stages: [manual]
 
-      - id: pytest-e2e
-        name: pytest (e2e)
-        entry: sh -c 'PYTHONPATH=src uv run pytest -q -m e2e --override-ini "addopts="'
+      - id: pytest-integration
+        name: pytest (integration)
+        entry: uv run --locked pytest -q tests/integration
         language: system
         pass_filenames: false
         stages: [manual]
