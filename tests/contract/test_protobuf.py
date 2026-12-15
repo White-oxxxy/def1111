@@ -1,0 +1,153 @@
+import subprocess
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from google.protobuf.descriptor_pb2 import FileDescriptorSet
+
+from src.domain.event.base import DomainEvent
+from src.domain.event.message import MessageCreatedDomainEvent
+from src.domain.event.reaction import ReactionStateSnapshotRecordedDomainEvent
+from src.domain.event.voice import VoicePresenceDiscoveredDomainEvent
+from src.infra.adapters.inbox_outbox.convertors.contracts import (
+    create_integration_event_type_map,
+)
+from src.infra.adapters.inbox_outbox.convertors.domain import (
+    DomainEventIntegrationEventConvertor,
+)
+from src.infra.adapters.inbox_outbox.convertors.inbox import (
+    IntegrationEventInboxMessageConvertor,
+)
+from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
+    DomainEventOutboxMessageConvertor,
+)
+from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
+    OutboxMessageIntegrationEventConvertor,
+)
+from src.infra.adapters.message_broker.exception import EventDeserializationException
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.message import (
+    MessageContent,
+    MessageCreatedIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.reaction import (
+    ReactionStateSnapshotRecordedIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.voice import (
+    VoicePresenceDiscoveredIntegrationEvent,
+)
+from src.infra.adapters.message_broker.protobuf import convertor as protobuf_convertor
+from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
+from tests.factories.events import make_event
+
+
+@pytest.mark.parametrize(
+    ("domain_type", "contract"),
+    [
+        pytest.param(domain_type, contract, id=contract.__name__)
+        for domain_type, contract in create_integration_event_type_map().items()
+    ],
+)
+async def test_contract_round_trip(
+    domain_type: type[DomainEvent],
+    contract: type[BaseIntegrationEvent],
+    domain: DomainEventIntegrationEventConvertor,
+    writer: DomainEventOutboxMessageConvertor,
+    reader: OutboxMessageIntegrationEventConvertor,
+    incoming: IntegrationEventInboxMessageConvertor,
+    codec: SchemaRegistryCodec,
+) -> None:
+    event = make_event(domain_type)
+    outbox = writer.to_message(event)
+    published = reader.to_event(outbox)
+    assert type(published) is contract
+    assert published == domain.to_integration_event(event)
+    assert published.event_id == event.id
+    assert published.event_type == event.type.value
+    assert published.aggregate_id == str(event.aggregate_id.value)
+    assert published.aggregate_version == 17
+    assert published.event_version == 1
+    assert "event_version" not in outbox.payload
+    assert published.accurate_at == event.created_at
+    assert "event_id" not in outbox.payload
+    data = await codec.encode("contracts", published)
+    schema = await codec.client.get_schema(int.from_bytes(data[1:5], "big"))
+    assert schema.schema_type == "PROTOBUF"
+    received = await codec.decode("contracts", data, contract)
+    inbox = incoming.to_message(received)
+    assert inbox.payload == outbox.payload
+    assert incoming.to_event(inbox) == published
+    assert await codec.client.get_subjects() == [
+        f"contracts-discord.events.v1.{contract.__name__}"
+    ]
+
+
+def test_all_protobuf_events_are_registered() -> None:
+    descriptor_path = Path(protobuf_convertor.__file__).with_name("events.pb")
+    descriptors = FileDescriptorSet.FromString(descriptor_path.read_bytes())
+    declared = {
+        message.name
+        for schema in descriptors.file
+        if schema.package == "discord.events.v1"
+        for message in schema.message_type
+        if message.name.endswith("IntegrationEvent")
+    }
+    registered = {
+        contract.__name__ for _, contract in create_integration_event_type_map().items()
+    }
+
+    assert len(declared) == 22
+    assert registered == declared
+
+
+def test_compiled_protobuf_contracts_are_current(tmp_path: Path) -> None:
+    root = Path(protobuf_convertor.__file__).parent
+    sources = sorted(root.glob("v*/*.proto"))
+    output = tmp_path / "events.pb"
+    subprocess.run(
+        [
+            Path(sys.executable).with_name("protoc"),
+            f"-I{root}",
+            f"--descriptor_set_out={output}",
+            *sources,
+        ],
+        check=True,
+    )
+    assert output.read_bytes() == (root / "events.pb").read_bytes()
+
+
+async def test_protobuf_field_presence(
+    domain: DomainEventIntegrationEventConvertor, codec: SchemaRegistryCodec
+) -> None:
+    message = domain.to_integration_event(make_event(MessageCreatedDomainEvent))
+    assert isinstance(message, MessageCreatedIntegrationEvent)
+    voice = domain.to_integration_event(make_event(VoicePresenceDiscoveredDomainEvent))
+    assert isinstance(voice, VoicePresenceDiscoveredIntegrationEvent)
+    snapshot = domain.to_integration_event(
+        make_event(ReactionStateSnapshotRecordedDomainEvent)
+    )
+    assert isinstance(snapshot, ReactionStateSnapshotRecordedIntegrationEvent)
+    for event in (
+        replace(message, content=None, aggregate_version=None),
+        replace(message, content=MessageContent(text="", media=None)),
+        replace(message, content=MessageContent(media=()), aggregate_version=2**60),
+        replace(voice, channel_discord_id=None, occurred_at=None),
+        replace(snapshot, reactions=()),
+    ):
+        data = await codec.encode("presence", event)
+        assert await codec.decode("presence", data, type(event)) == event
+
+
+async def test_wrong_protobuf_contract_is_rejected(
+    domain: DomainEventIntegrationEventConvertor, codec: SchemaRegistryCodec
+) -> None:
+    event = domain.to_integration_event(make_event(MessageCreatedDomainEvent))
+    current = await codec.encode("events", event)
+
+    with pytest.raises(EventDeserializationException):
+        _ = await codec.decode(
+            "events", current, VoicePresenceDiscoveredIntegrationEvent
+        )
