@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC
 from typing import override
@@ -8,8 +9,11 @@ from src.application.ports.message_feed.read_model import MessageCursor, Message
 from src.application.ports.message_feed.reader import MessageFeedReader
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.adapters.elasticsearch.exception import ElasticsearchException
+from src.infra.adapters.log.constants import LogType
 from src.infra.convertors.message import MessageDocumentConvertor
 from src.infra.projections.message import MessageIndex
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -21,6 +25,13 @@ class ElasticsearchMessageFeedReader(MessageFeedReader):
     @override
     async def read(self, query: MessageFeedQuery) -> MessagePage:
         after = query.after
+        extra = {
+            "index": self._index.name,
+            "guild_discord_id": query.guild_discord_id,
+            "channel_discord_id": query.channel_discord_id,
+            "limit": query.limit,
+            "log_type": LogType.DEV,
+        }
 
         try:
             response = await self._adapter.search(
@@ -49,6 +60,14 @@ class ElasticsearchMessageFeedReader(MessageFeedReader):
             )
 
         except ElasticsearchException as err:
+            logger.error(
+                msg="Message feed: failed to read page",
+                extra={
+                    **extra,
+                    "error": type(err).__name__,
+                },
+            )
+
             raise MessageFeedException() from err
 
         hits = response["hits"]["hits"]
@@ -61,10 +80,33 @@ class ElasticsearchMessageFeedReader(MessageFeedReader):
                 message_discord_id=message_id,
             )
 
-        return MessagePage(
-            messages=tuple(
+        try:
+            messages = tuple(
                 self._convertor.from_document(hit["_source"])
                 for hit in hits[: query.limit]
-            ),
+            )
+
+        except MessageFeedException as err:
+            logger.error(
+                msg="Message feed: failed to convert document",
+                extra={
+                    **extra,
+                    "error": type(err).__name__,
+                },
+            )
+
+            raise
+
+        logger.debug(
+            msg="Message feed: page read",
+            extra={
+                **extra,
+                "message_count": len(messages),
+                "has_next_page": cursor is not None,
+            },
+        )
+
+        return MessagePage(
+            messages=messages,
             next_cursor=cursor,
         )

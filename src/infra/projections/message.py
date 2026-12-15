@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from typing import override
 
@@ -13,7 +14,10 @@ from src.infra.adapters.elasticsearch.exception import (
     ElasticsearchVersionConflictException,
 )
 from src.infra.adapters.elasticsearch.settings import ElasticsearchIndex
+from src.infra.adapters.log.constants import LogType
 from src.infra.convertors.message import MessageDocumentConvertor
+
+logger = logging.getLogger(__name__)
 
 
 class MessageIndex(ElasticsearchIndex): ...
@@ -48,21 +52,68 @@ class ElasticsearchMessageProjectionWriter(MessageProjectionWriter):
             )
 
         except ElasticsearchException as err:
+            logger.error(
+                msg="Message projection: failed to prepare index",
+                extra={
+                    "index": self._index.name,
+                    "error": type(err).__name__,
+                    "log_type": LogType.DEV,
+                },
+            )
+
             raise MessageFeedException() from err
+
+        logger.debug(
+            msg="Message projection: index ready",
+            extra={
+                "index": self._index.name,
+                "log_type": LogType.DEV,
+            },
+        )
 
     @override
     async def save(self, message: MessageReadModel) -> None:
-        document = ElasticsearchDocument(
-            id=f"{message.guild_discord_id}:{message.message_discord_id}",
-            source=self._convertor.to_document(message),
-            version=message.aggregate_version + 1,
-        )
+        extra = {
+            "index": self._index.name,
+            "guild_discord_id": message.guild_discord_id,
+            "channel_discord_id": message.channel_discord_id,
+            "message_discord_id": message.message_discord_id,
+            "aggregate_version": message.aggregate_version,
+            "log_type": LogType.DEV,
+        }
 
         try:
+            document = ElasticsearchDocument(
+                id=f"{message.guild_discord_id}:{message.message_discord_id}",
+                source=self._convertor.to_document(message),
+                version=message.aggregate_version + 1,
+            )
+
             await self._adapter.index(self._index, document)
 
         except ElasticsearchVersionConflictException:
+            logger.debug(
+                msg="Message projection: skipped duplicate or older version",
+                extra=extra,
+            )
+
             return
 
-        except ElasticsearchException as err:
+        except (ElasticsearchException, MessageFeedException) as err:
+            logger.error(
+                msg="Message projection: failed to save document",
+                extra={
+                    **extra,
+                    "error": type(err).__name__,
+                },
+            )
+
+            if isinstance(err, MessageFeedException):
+                raise
+
             raise MessageFeedException() from err
+
+        logger.debug(
+            msg="Message projection: document saved",
+            extra=extra,
+        )
