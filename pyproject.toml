@@ -10,6 +10,7 @@ dependencies = [
     "asyncpg>=0.32.0",
     "confluent-kafka[protobuf,schemaregistry]>=2.16.2",
     "dishka>=1.10.1",
+    "elasticsearch[async]>=9.2,<9.3",
     "faststream[confluent]>=0.7.9",
     "httpx2>=2.18.1",
     "msgspec>=0.23.0",
