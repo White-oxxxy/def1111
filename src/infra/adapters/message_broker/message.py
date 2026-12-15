@@ -1,4 +1,3 @@
-from typing import Any
 from uuid import UUID
 
 from msgspec import (
@@ -7,6 +6,7 @@ from msgspec import (
 )
 
 from src.domain.uuid7 import uuid7_native
+from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
 
 
 class Message(
@@ -15,7 +15,7 @@ class Message(
     kw_only=True,
 ):
     id: UUID = field(default_factory=uuid7_native)
-    body: bytes | Any
+    body: bytes | BaseIntegrationEvent
     partition: int | None = None
     timestamp_ms: int | None = None
     headers: dict[str, str] | None = None
