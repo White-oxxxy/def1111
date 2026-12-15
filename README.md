@@ -15,6 +15,17 @@ docker compose -f docker_compose/kafka.yaml up -d --wait
 | Kafka | `127.0.0.1:9092` | `kafka:29092` |
 | Schema Registry | [Список схем](http://127.0.0.1:8081/subjects) | `http://schema_registry:8081` |
 
+## Protobuf
+
+Kafka использует только [Protobuf-схемы событий](src/infra/adapters/message_broker/protobuf/v1/). Старые сообщения в формате JSON не поддерживаются. В Inbox и Outbox данные по-прежнему хранятся в JSON.
+
+После изменения `.proto` пересоберите `events.pb` и добавьте его в тот же коммит.
+
+```sh
+root=src/infra/adapters/message_broker/protobuf
+uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"/v*/*.proto
+```
+
 ## Тесты
 
 Для запуска всех тестов в Docker выполните команду из корня проекта. Compose сам запустит Kafka и Schema Registry.

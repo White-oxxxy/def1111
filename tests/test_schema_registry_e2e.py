@@ -1,27 +1,17 @@
 import asyncio
 import os
-from dataclasses import dataclass
-from typing import Literal
 from unittest import IsolatedAsyncioTestCase, skipUnless
 
 from confluent_kafka.schema_registry import AsyncSchemaRegistryClient
 from faststream.confluent import KafkaBroker, KafkaMessage
 
+from src.domain.uuid7 import uuid7_native
 from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
-from src.infra.adapters.message_broker.integration_events.base import (
-    BaseIntegrationEvent,
+from src.infra.adapters.message_broker.integration_events.core import (
+    EventDeletedIntegrationEvent,
 )
 from src.infra.adapters.message_broker.message import Message
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
-
-
-@dataclass(
-    frozen=True,
-    kw_only=True,
-)
-class RegistryProbe(BaseIntegrationEvent):
-    event_type: Literal["RegistryProbe"] = "RegistryProbe"
-    payload: str
 
 
 @skipUnless(
@@ -30,12 +20,10 @@ class RegistryProbe(BaseIntegrationEvent):
 class SchemaRegistryE2ETests(IsolatedAsyncioTestCase):
     async def test_round_trip(self) -> None:
         topic = "def1111.registry-test"
-        event = RegistryProbe(
+        event = EventDeletedIntegrationEvent(
             aggregate_id="123",
-            aggregate_type="Test",
             aggregate_version=42,
-            source_context="Test",
-            payload="Проверка",
+            deleted_event_id=uuid7_native(),
         )
 
         result: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
@@ -74,10 +62,16 @@ class SchemaRegistryE2ETests(IsolatedAsyncioTestCase):
 
                 data = await asyncio.wait_for(result, timeout=30)
 
-            schema = await reader.get_latest_version(f"{topic}-RegistryProbe.v1")
+            schema = await reader.get_latest_version(
+                f"{topic}-discord.events.v1.EventDeletedIntegrationEvent"
+            )
+
+            self.assertEqual(schema.schema.schema_type, "PROTOBUF")
 
             if schema.schema_id is None:
                 self.fail("Registry returned no schema ID")
 
             self.assertEqual(data[:5], b"\x00" + schema.schema_id.to_bytes(4, "big"))
-            self.assertEqual(await codec.decode(topic, data, RegistryProbe), event)
+            self.assertEqual(
+                await codec.decode(topic, data, EventDeletedIntegrationEvent), event
+            )

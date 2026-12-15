@@ -7,11 +7,12 @@ requires-python = ">=3.15"
 dependencies = [
     "adaptix>=3.0.0b13",
     "asyncpg>=0.32.0",
-    "confluent-kafka[json,schemaregistry]>=2.16.2",
+    "confluent-kafka[protobuf,schemaregistry]>=2.16.2",
     "dishka>=1.10.1",
     "faststream[confluent]>=0.7.9",
     "httpx2>=2.18.1",
     "msgspec>=0.23.0",
+    "protobuf>=6.33.5",
     "sqlalchemy-cockroachdb~=2.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
@@ -32,4 +33,6 @@ module-name = "src"
 [dependency-groups]
 dev = [
     "aiosqlite>=0.22.1",
+    "protoc-wheel-0>=30.2",
+    "types-protobuf>=7.35.1.20261122",
 ]

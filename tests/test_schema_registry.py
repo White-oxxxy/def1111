@@ -1,10 +1,8 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import cached_property
-from typing import Annotated, Literal
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock
 
-import msgspec
 from confluent_kafka.schema_registry._async.mock_schema_registry_client import (
     AsyncMockSchemaRegistryClient,
 )
@@ -18,6 +16,7 @@ from faststream.confluent import (
 )
 from httpx2 import ConnectError
 
+from src.domain.uuid7 import uuid7_native
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
 from src.infra.adapters.message_broker.exception import (
@@ -32,29 +31,19 @@ from src.infra.adapters.message_broker.exception import (
     SchemaRegistryRequestException,
     SchemaRegistryUnavailableException,
 )
-from src.infra.adapters.message_broker.integration_events.base import (
-    BaseIntegrationEvent,
+from src.infra.adapters.message_broker.integration_events.core import (
+    EventDeletedIntegrationEvent,
 )
 from src.infra.adapters.message_broker.message import Message
+from src.infra.adapters.message_broker.protobuf.convertor import ProtobufEventConvertor
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 
 
-@dataclass(
-    frozen=True,
-    kw_only=True,
-)
-class MessageCreated(BaseIntegrationEvent):
-    event_type: Literal["MessageCreated"] = "MessageCreated"
-    channel_id: Annotated[str, msgspec.Meta(min_length=1)]
-
-
 class SchemaRegistryTests(IsolatedAsyncioTestCase):
-    event: MessageCreated = MessageCreated(
+    event = EventDeletedIntegrationEvent(
         aggregate_id="123",
-        aggregate_type="Message",
         aggregate_version=42,
-        source_context="Analytics",
-        channel_id="456",
+        deleted_event_id=uuid7_native(),
     )
 
     @cached_property
@@ -78,48 +67,20 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
             schema_registry=self.codec,
         )
 
-    async def test_legacy_and_versioned_contracts(self) -> None:
-        @dataclass(frozen=True, kw_only=True)
-        class MessageCreatedV2(MessageCreated):
-            event_version: int = 2
-
-        data = await self.codec.encode("events", self.event)
-        body = msgspec.json.decode(data[5:], type=dict[str, object])
-        self.assertEqual(body.pop("event_version"), 1)
-        legacy = data[:5] + msgspec.json.encode(body)
-
-        self.assertEqual(
-            await self.codec.decode("events", legacy, MessageCreated), self.event
-        )
-
-        with self.assertRaises(EventDeserializationException):
-            _ = await self.codec.decode("events", legacy, MessageCreatedV2)
-
+    async def test_contract_version_mismatch(self) -> None:
         with self.assertRaises(EventSerializationException):
             _ = await self.codec.encode("events", replace(self.event, event_version=2))
 
-        event = MessageCreatedV2(
-            aggregate_id="123",
-            aggregate_type="Message",
-            source_context="Analytics",
-            channel_id="456",
-        )
-        data = await self.codec.encode("events", event)
-        self.assertEqual(
-            await self.codec.decode("events", data, MessageCreatedV2), event
-        )
-
-        with self.assertRaises(EventDeserializationException):
-            _ = await self.codec.decode("events", data, MessageCreated)
-
     async def test_faststream_round_trip(self) -> None:
         broker = KafkaBroker()
-        received: list[MessageCreated] = []
+        received: list[EventDeletedIntegrationEvent] = []
 
         @broker.subscriber("events")
         async def handler(message: KafkaMessage) -> None:
             received.append(
-                await self.codec.decode("events", message.body, MessageCreated)
+                await self.codec.decode(
+                    "events", message.body, EventDeletedIntegrationEvent
+                )
             )
 
         async with KafkaTestBroker(broker, connect_only=False):
@@ -154,7 +115,7 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
         )
 
         registered = await self.codec.client.get_latest_version(
-            "events-MessageCreated.v1"
+            "events-discord.events.v1.EventDeletedIntegrationEvent"
         )
 
         if registered.schema_id is None:
@@ -168,7 +129,8 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(
-            await reader.decode("events", data, MessageCreated), self.event
+            await reader.decode("events", data, EventDeletedIntegrationEvent),
+            self.event,
         )
         self.assertEqual(await reader.encode("events", self.event), data)
 
@@ -176,7 +138,10 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
 
         self.assertCountEqual(
             await self.codec.client.get_subjects(),
-            ["events-MessageCreated.v1", "other-MessageCreated.v1"],
+            [
+                "events-discord.events.v1.EventDeletedIntegrationEvent",
+                "other-discord.events.v1.EventDeletedIntegrationEvent",
+            ],
         )
 
     async def test_unknown_schema_prevents_publish(self) -> None:
@@ -193,12 +158,7 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
         self.publish.assert_not_awaited()
 
     async def test_invalid_payload_prevents_publish(self) -> None:
-        event = MessageCreated(
-            aggregate_id="123",
-            aggregate_type="Message",
-            source_context="Analytics",
-            channel_id="",
-        )
+        event = replace(self.event, aggregate_version=2**63)
 
         with (
             self.assertLogs(SchemaRegistryCodec.__module__, level="ERROR"),
@@ -208,18 +168,26 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
 
         self.publish.assert_not_awaited()
 
-    async def test_missing_id_is_not_regenerated(self) -> None:
+    async def test_missing_metadata_is_not_regenerated(self) -> None:
         data = await self.codec.encode("events", self.event)
-        payload = msgspec.json.decode(data[5:], type=dict[str, object])
-        del payload["event_id"]
+        message_type = ProtobufEventConvertor.message_type(
+            EventDeletedIntegrationEvent, 1
+        )
+        self.assertEqual(data[5], 0)
 
-        with (
-            self.assertLogs(SchemaRegistryCodec.__module__, level="ERROR"),
-            self.assertRaises(EventDeserializationException),
-        ):
-            _ = await self.codec.decode(
-                "events", data[:5] + msgspec.json.encode(payload), MessageCreated
-            )
+        for name in ("event_id", "event_type", "event_version", "accurate_at"):
+            with self.subTest(field=name):
+                message = message_type.FromString(data[6:])
+                message.ClearField(name)
+                with (
+                    self.assertLogs(SchemaRegistryCodec.__module__, level="ERROR"),
+                    self.assertRaises(EventDeserializationException),
+                ):
+                    _ = await self.codec.decode(
+                        "events",
+                        data[:6] + message.SerializeToString(),
+                        EventDeletedIntegrationEvent,
+                    )
 
     async def test_bytes_are_unchanged(self) -> None:
         await self.adapter.publish_message(None, "events", Message(body=b"raw"))
@@ -253,7 +221,7 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
             _ = await self.codec.decode(
                 topic="events",
                 data=data,
-                event_type=MessageCreated,
+                event_type=EventDeletedIntegrationEvent,
             )
 
         self.assertEqual(len(logs.records), 2)
@@ -262,7 +230,7 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
             self.assertLessEqual(
                 {
                     "event_id": self.event.event_id,
-                    "event_name": "MessageCreated",
+                    "event_name": "EventDeletedIntegrationEvent",
                     "topic": "events",
                     "log_type": LogType.DEV,
                 }.items(),
@@ -271,17 +239,14 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
 
     async def test_decode_error_excludes_payload(self) -> None:
         data = await self.codec.encode(topic="events", event=self.event)
-        payload = msgspec.json.decode(data[5:], type=dict[str, object])
-        payload["channel_id"] = ["private value"]
-
         with (
             self.assertLogs(SchemaRegistryCodec.__module__, level="ERROR") as logs,
             self.assertRaises(EventDeserializationException),
         ):
             _ = await self.codec.decode(
                 topic="events",
-                data=data[:5] + msgspec.json.encode(payload),
-                event_type=MessageCreated,
+                data=data[:6] + b"private value",
+                event_type=EventDeletedIntegrationEvent,
             )
 
         self.assertNotIn("private value", str(vars(logs.records[0])))
@@ -357,7 +322,7 @@ class SchemaRegistryTests(IsolatedAsyncioTestCase):
             _ = await self.codec.decode(
                 topic="events",
                 data=data,
-                event_type=MessageCreated,
+                event_type=EventDeletedIntegrationEvent,
             )
 
         self.assertIs(caught.exception.__cause__, cause)

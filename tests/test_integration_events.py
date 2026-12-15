@@ -1,6 +1,10 @@
 import os
+import subprocess
+import sys
 from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal, override
 from unittest import IsolatedAsyncioTestCase, skipUnless
 
@@ -17,6 +21,7 @@ from src.bootstrap.ioc.providers.infra.convertors import (
 from src.domain.event.base import DomainEvent
 from src.domain.event.message import MessageCreatedDomainEvent
 from src.domain.event.reaction import ReactionStateSnapshotRecordedDomainEvent
+from src.domain.event.voice import VoicePresenceDiscoveredDomainEvent
 from src.domain.uuid7 import uuid7_native
 from src.domain.values.aggregate import AggregateVersion
 from src.domain.values.channel import ChannelDiscordIdValue
@@ -71,16 +76,22 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventNotRegisteredException,
     InvalidIntegrationEventContractException,
 )
+from src.infra.adapters.message_broker.exception import EventDeserializationException
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
 )
 from src.infra.adapters.message_broker.integration_events.message import (
+    MessageContent,
     MessageCreatedIntegrationEvent,
     MessageIntegrationEvent,
 )
 from src.infra.adapters.message_broker.integration_events.reaction import (
     ReactionStateSnapshotRecordedIntegrationEvent,
 )
+from src.infra.adapters.message_broker.integration_events.voice import (
+    VoicePresenceDiscoveredIntegrationEvent,
+)
+from src.infra.adapters.message_broker.protobuf import convertor as protobuf_convertor
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from tests.ioc.integration_events import EmptyEventTypeMapProvider
 
@@ -178,6 +189,8 @@ class IntegrationEventTests(IsolatedAsyncioTestCase):
                 self.assertNotIn("event_id", outbox.payload)
 
                 data = await codec.encode("contracts", published)
+                schema = await client.get_schema(int.from_bytes(data[1:5], "big"))
+                self.assertEqual(schema.schema_type, "PROTOBUF")
                 received = await codec.decode("contracts", data, contract)
                 inbox = self.incoming.to_message(received)
 
@@ -185,6 +198,65 @@ class IntegrationEventTests(IsolatedAsyncioTestCase):
                 self.assertEqual(self.incoming.to_event(inbox), published)
 
         self.assertEqual(len(await client.get_subjects()), 22)
+
+    def test_compiled_protobuf_contracts_are_current(self) -> None:
+        root = Path(protobuf_convertor.__file__).parent
+        sources = sorted(root.glob("v*/*.proto"))
+
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "events.pb"
+            subprocess.run(
+                [
+                    Path(sys.executable).with_name("protoc"),
+                    f"-I{root}",
+                    f"--descriptor_set_out={output}",
+                    *sources,
+                ],
+                check=True,
+            )
+            self.assertEqual(output.read_bytes(), (root / "events.pb").read_bytes())
+
+    async def test_protobuf_field_presence(self) -> None:
+        client = AsyncMockSchemaRegistryClient({"url": "mock://registry"})
+        self.addAsyncCleanup(client.aclose)
+        codec = SchemaRegistryCodec(client)
+        message = self.domain.to_integration_event(
+            make_event(MessageCreatedDomainEvent)
+        )
+        assert isinstance(message, MessageCreatedIntegrationEvent)
+        voice = self.domain.to_integration_event(
+            make_event(VoicePresenceDiscoveredDomainEvent)
+        )
+        assert isinstance(voice, VoicePresenceDiscoveredIntegrationEvent)
+        snapshot = self.domain.to_integration_event(
+            make_event(ReactionStateSnapshotRecordedDomainEvent)
+        )
+        assert isinstance(snapshot, ReactionStateSnapshotRecordedIntegrationEvent)
+
+        for event in (
+            replace(message, content=None, aggregate_version=None),
+            replace(message, content=MessageContent(text="", media=None)),
+            replace(message, content=MessageContent(media=()), aggregate_version=2**60),
+            replace(voice, channel_discord_id=None, occurred_at=None),
+            replace(snapshot, reactions=()),
+        ):
+            with self.subTest(event_type=event.event_type):
+                data = await codec.encode("presence", event)
+                self.assertEqual(
+                    await codec.decode("presence", data, type(event)), event
+                )
+
+    async def test_wrong_protobuf_contract_is_rejected(self) -> None:
+        client = AsyncMockSchemaRegistryClient({"url": "mock://registry"})
+        self.addAsyncCleanup(client.aclose)
+        codec = SchemaRegistryCodec(client)
+        event = self.domain.to_integration_event(make_event(MessageCreatedDomainEvent))
+        current = await codec.encode("events", event)
+
+        with self.assertRaises(EventDeserializationException):
+            _ = await codec.decode(
+                "events", current, VoicePresenceDiscoveredIntegrationEvent
+            )
 
     def test_partial_content(self) -> None:
         event = make_event(MessageCreatedDomainEvent)

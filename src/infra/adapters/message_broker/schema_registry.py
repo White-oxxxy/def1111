@@ -3,23 +3,23 @@ from dataclasses import dataclass, field, fields
 from functools import cache
 from typing import cast
 
-import msgspec
 from confluent_kafka.schema_registry import (
     AsyncSchemaRegistryClient,
     topic_record_subject_name_strategy,
 )
 from confluent_kafka.schema_registry.error import OAuthTokenError, SchemaRegistryError
-from confluent_kafka.schema_registry.json_schema import (
-    AsyncJSONDeserializer,
-    AsyncJSONDeserializerBuilder,
-    AsyncJSONSerializer,
-    AsyncJSONSerializerBuilder,
+from confluent_kafka.schema_registry.protobuf import (
+    AsyncProtobufDeserializer,
+    AsyncProtobufDeserializerBuilder,
+    AsyncProtobufSerializer,
+    AsyncProtobufSerializerBuilder,
 )
 from confluent_kafka.serialization import (
     MessageField,
     SerializationContext,
     SerializationError,
 )
+from google.protobuf.message import Message
 from httpx2 import TransportError
 
 from src.infra.adapters.log.constants import LogType
@@ -39,10 +39,19 @@ from src.infra.adapters.message_broker.integration_events.base import (
 from src.infra.adapters.message_broker.integration_events.convertor import (
     IntegrationEventConvertor,
 )
+from src.infra.adapters.message_broker.protobuf.convertor import ProtobufEventConvertor
 
 logger = logging.getLogger(__name__)
 
-_METADATA = ("event_id", "event_type", "accurate_at")
+_METADATA = (
+    "event_id",
+    "event_type",
+    "event_version",
+    "aggregate_id",
+    "aggregate_type",
+    "accurate_at",
+    "source_context",
+)
 
 
 @cache
@@ -55,27 +64,6 @@ def _contract_version(event_type: type[BaseIntegrationEvent]) -> int:
         raise SerializationError("Invalid contract version")
 
     return version
-
-
-def event_schema(event_type: type[BaseIntegrationEvent]) -> str:
-    schema = msgspec.json.schema(event_type)
-    version = _contract_version(event_type)
-    schema["title"] = f"{event_type.__name__}.v{version}"
-
-    required = cast(list[str], schema["$defs"][event_type.__name__]["required"])
-
-    schema["$defs"][event_type.__name__]["properties"]["event_version"]["enum"] = [
-        version
-    ]
-
-    if version != 1 and "event_version" not in required:
-        required.append("event_version")
-
-    for name in _METADATA:
-        if name not in required:
-            required.append(name)
-
-    return msgspec.json.encode(schema).decode()
 
 
 def _registry_exception(
@@ -129,45 +117,43 @@ def _registry_exception(
 class SchemaRegistryCodec:
     client: AsyncSchemaRegistryClient
     auto_register: bool = True
-    _serializers: dict[type[BaseIntegrationEvent], AsyncJSONSerializer] = field(
-        default_factory=dict,
-        init=False,
+    _serializers: dict[type[Message], AsyncProtobufSerializer] = field(
+        default_factory=dict, init=False
     )
-    _deserializer: AsyncJSONDeserializer | None = field(
-        default=None,
-        init=False,
+    _deserializers: dict[type[Message], AsyncProtobufDeserializer] = field(
+        default_factory=dict, init=False
     )
 
     async def _get_serializer(
-        self,
-        event_type: type[BaseIntegrationEvent],
-    ) -> AsyncJSONSerializer:
-        if event_type not in self._serializers:
-            builder = AsyncJSONSerializerBuilder(
-                schema=event_schema(event_type),
+        self, message_type: type[Message]
+    ) -> AsyncProtobufSerializer:
+        if message_type not in self._serializers:
+            builder = AsyncProtobufSerializerBuilder(
                 schema_registry_client=self.client,
+                message_type=cast(Message, message_type),
                 serializer_config={
                     "subject.name.strategy": topic_record_subject_name_strategy,
                     "auto.register.schemas": self.auto_register,
                 },
             )
+            self._serializers[message_type], _ = await builder.build({}, is_key=False)
 
-            self._serializers[event_type], _ = await builder.build({}, is_key=False)
+        return self._serializers[message_type]
 
-        return self._serializers[event_type]
-
-    async def _get_deserializer(self) -> AsyncJSONDeserializer:
-        if self._deserializer is None:
-            builder = AsyncJSONDeserializerBuilder(
+    async def _get_deserializer(
+        self, message_type: type[Message]
+    ) -> AsyncProtobufDeserializer:
+        if message_type not in self._deserializers:
+            builder = AsyncProtobufDeserializerBuilder(
                 schema_registry_client=self.client,
+                message_type=cast(Message, message_type),
                 deserializer_config={
                     "subject.name.strategy": topic_record_subject_name_strategy,
                 },
             )
+            self._deserializers[message_type], _ = await builder.build({}, is_key=False)
 
-            self._deserializer, _ = await builder.build({}, is_key=False)
-
-        return self._deserializer
+        return self._deserializers[message_type]
 
     async def encode(
         self,
@@ -180,11 +166,10 @@ class SchemaRegistryCodec:
             ) is not int or event.event_version != _contract_version(type(event)):
                 raise SerializationError("Unexpected contract version")
 
-            serializer = await self._get_serializer(event_type=type(event))
-
+            message = ProtobufEventConvertor.to_message(event)
+            serializer = await self._get_serializer(type(message))
             data = await serializer(
-                IntegrationEventConvertor.to_dict(event),
-                SerializationContext(topic, MessageField.VALUE),
+                message, SerializationContext(topic, MessageField.VALUE)
             )
 
             if data is None:
@@ -233,25 +218,24 @@ class SchemaRegistryCodec:
         event_type: type[T],
     ) -> T:
         try:
-            deserializer = await self._get_deserializer()
-
-            value = cast(
+            version = _contract_version(event_type)
+            message_type = ProtobufEventConvertor.message_type(event_type, version)
+            deserializer = await self._get_deserializer(message_type)
+            message = cast(
                 object,
                 await deserializer(
-                    data,
-                    SerializationContext(topic, MessageField.VALUE),
+                    data, SerializationContext(topic, MessageField.VALUE)
                 ),
             )
 
-            if not isinstance(value, dict) or not all(
-                key in value for key in _METADATA
+            if not isinstance(message, Message) or not all(
+                message.HasField(name) for name in _METADATA
             ):
-                raise SerializationError("Missing integration event metadata")
+                raise SerializationError("Missing Protobuf event metadata")
 
-            payload = cast(dict[str, object], value)
-            version = payload.get("event_version", 1)
+            payload = ProtobufEventConvertor.to_dict(message)
 
-            if type(version) is not int or version != _contract_version(event_type):
+            if payload["event_version"] != version:
                 raise SerializationError("Unexpected contract version")
 
             event: T = IntegrationEventConvertor.from_dict(payload, event_type)
