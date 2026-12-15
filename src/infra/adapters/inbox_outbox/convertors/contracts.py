@@ -1,0 +1,223 @@
+from collections.abc import ItemsView
+from dataclasses import fields
+from typing import override
+
+from src.domain.event import (
+    event,
+    message,
+    reaction,
+    stage,
+    voice,
+)
+from src.domain.event.base import DomainEvent
+from src.infra.adapters.inbox_outbox.exception.integration import (
+    IntegrationEventAlreadyRegisteredException,
+    IntegrationEventNotRegisteredException,
+    InvalidIntegrationEventContractException,
+)
+from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events import (
+    core,
+)
+from src.infra.adapters.message_broker.integration_events import (
+    message as message_events,
+)
+from src.infra.adapters.message_broker.integration_events import (
+    reaction as reaction_events,
+)
+from src.infra.adapters.message_broker.integration_events import (
+    stage as stage_events,
+)
+from src.infra.adapters.message_broker.integration_events import (
+    voice as voice_events,
+)
+
+
+class IntegrationEventTypeMap:
+    def __init__(self) -> None:
+        self._map: dict[tuple[str, str, int], type[BaseIntegrationEvent]] = {}
+        self._owners: dict[tuple[str, str], type[DomainEvent]] = {}
+        self._by_domain: dict[type[DomainEvent], type[BaseIntegrationEvent]] = {}
+
+    @staticmethod
+    def _key(event_class: type[BaseIntegrationEvent]) -> tuple[str, str, int]:
+        defaults = {field.name: field.default for field in fields(event_class)}
+        source_context = defaults["source_context"]
+        event_type = defaults["event_type"]
+        event_version = defaults["event_version"]
+
+        if (
+            not isinstance(source_context, str)
+            or not source_context.strip()
+            or not isinstance(event_type, str)
+            or not event_type.strip()
+            or type(event_version) is not int
+            or event_version < 1
+        ):
+            raise InvalidIntegrationEventContractException(
+                event_name=event_class.__name__
+            )
+
+        return source_context, event_type, event_version
+
+    def register(
+        self,
+        domain_event_class: type[DomainEvent],
+        event_class: type[BaseIntegrationEvent],
+    ) -> None:
+        key = self._key(event_class)
+        source_context, event_type, event_version = key
+        family = (source_context, event_type)
+        current = self._by_domain.get(domain_event_class)
+        active = self._key(current) if current is not None else None
+
+        if (
+            self._owners.get(family, domain_event_class) is not domain_event_class
+            or (active is not None and active[:2] != family)
+            or self._map.get(key, event_class) is not event_class
+        ):
+            raise IntegrationEventAlreadyRegisteredException(
+                event_name=f"{source_context}.{event_type} v{event_version}",
+            )
+
+        self._owners[family] = domain_event_class
+        self._map[key] = event_class
+
+        if active is None or event_version > active[2]:
+            self._by_domain[domain_event_class] = event_class
+
+    def get(
+        self,
+        source_context: str,
+        event_type: str,
+        event_version: int,
+    ) -> type[BaseIntegrationEvent]:
+        event_class = self._map.get((source_context, event_type, event_version))
+
+        if type(event_version) is not int or event_class is None:
+            raise IntegrationEventNotRegisteredException(
+                event_name=f"{source_context}.{event_type} v{event_version}"
+            )
+
+        return event_class
+
+    def get_by_domain(
+        self,
+        domain_event_class: type[DomainEvent],
+    ) -> type[BaseIntegrationEvent]:
+        event_class = self._by_domain.get(domain_event_class)
+
+        if event_class is None:
+            raise IntegrationEventNotRegisteredException(
+                event_name=domain_event_class.__name__
+            )
+
+        return event_class
+
+    def items(self) -> ItemsView[type[DomainEvent], type[BaseIntegrationEvent]]:
+        return self._by_domain.items()
+
+    def __contains__(self, item: tuple[str, str, int]) -> bool:
+        return item in self._map
+
+    def __len__(self) -> int:
+        return len(self._map)
+
+    @override
+    def __repr__(self) -> str:
+        return f"IntegrationEventTypeMap({self._map})"
+
+
+def create_integration_event_type_map() -> IntegrationEventTypeMap:
+    contracts = IntegrationEventTypeMap()
+
+    contracts.register(
+        event.EventDeletedEvent,
+        core.EventDeletedIntegrationEvent,
+    )
+    contracts.register(
+        message.MessageCreatedDomainEvent,
+        message_events.MessageCreatedIntegrationEvent,
+    )
+    contracts.register(
+        message.MessageDiscoveredInHistoryDomainEvent,
+        message_events.MessageDiscoveredInHistoryIntegrationEvent,
+    )
+    contracts.register(
+        message.MessageEditedDomainEvent,
+        message_events.MessageEditedIntegrationEvent,
+    )
+    contracts.register(
+        message.MessageDeletedDomainEvent,
+        message_events.MessageDeletedIntegrationEvent,
+    )
+    contracts.register(
+        reaction.ReactionAddedDomainEvent,
+        reaction_events.ReactionAddedIntegrationEvent,
+    )
+    contracts.register(
+        reaction.ReactionRemovedDomainEvent,
+        reaction_events.ReactionRemovedIntegrationEvent,
+    )
+    contracts.register(
+        reaction.ReactionsClearedDomainEvent,
+        reaction_events.ReactionsClearedIntegrationEvent,
+    )
+    contracts.register(
+        reaction.EmojiReactionsClearedDomainEvent,
+        reaction_events.EmojiReactionsClearedIntegrationEvent,
+    )
+    contracts.register(
+        reaction.ReactionStateSnapshotRecordedDomainEvent,
+        reaction_events.ReactionStateSnapshotRecordedIntegrationEvent,
+    )
+    contracts.register(
+        reaction.MessageReactionClosedDomainEvent,
+        reaction_events.MessageReactionClosedIntegrationEvent,
+    )
+    contracts.register(
+        voice.VoicePresenceDiscoveredDomainEvent,
+        voice_events.VoicePresenceDiscoveredIntegrationEvent,
+    )
+    contracts.register(
+        voice.VoicePresenceReconciledDomainEvent,
+        voice_events.VoicePresenceReconciledIntegrationEvent,
+    )
+    contracts.register(
+        voice.VoiceChannelJoinedDomainEvent,
+        voice_events.VoiceChannelJoinedIntegrationEvent,
+    )
+    contracts.register(
+        voice.VoiceChannelMovedDomainEvent,
+        voice_events.VoiceChannelMovedIntegrationEvent,
+    )
+    contracts.register(
+        voice.VoiceFlagsChangedDomainEvent,
+        voice_events.VoiceFlagsChangedIntegrationEvent,
+    )
+    contracts.register(
+        voice.VoiceChannelLeftDomainEvent,
+        voice_events.VoiceChannelLeftIntegrationEvent,
+    )
+    contracts.register(
+        voice.VoiceChannelObservationInterruptedDomainEvent,
+        voice_events.VoiceChannelObservationInterruptedIntegrationEvent,
+    )
+    contracts.register(
+        stage.StageInstanceDiscoveredDomainEvent,
+        stage_events.StageInstanceDiscoveredIntegrationEvent,
+    )
+    contracts.register(
+        stage.StageInstanceStartedDomainEvent,
+        stage_events.StageInstanceStartedIntegrationEvent,
+    )
+    contracts.register(
+        stage.StageTopicChangedDomainEvent,
+        stage_events.StageTopicChangedIntegrationEvent,
+    )
+    contracts.register(
+        stage.StageInstanceEndedDomainEvent,
+        stage_events.StageInstanceEndedIntegrationEvent,
+    )
+
+    return contracts
