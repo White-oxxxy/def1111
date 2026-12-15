@@ -6,6 +6,7 @@ from sqlalchemy import (
     Result,
     Select,
     Update,
+    func,
     select,
     update,
 )
@@ -16,6 +17,7 @@ from sqlalchemy.exc import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.event.base import DomainEvent
+from src.infra.adapters.inbox_outbox.adapters.pending import next_pending
 from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
     DomainEventOutboxMessageConvertor,
 )
@@ -71,13 +73,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
             raise OutboxMessageAlreadyExistException(event_id=event.id) from err
 
     async def get_next_pending(self) -> BaseIntegrationEvent | None:
-        stmt: Select[OutboxMessageModel] = (
-            select(OutboxMessageModel)
-            .where(OutboxMessageModel.status == MessageStatus.PENDING)
-            .order_by(OutboxMessageModel.event_created_at.asc())
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        )
+        stmt = next_pending(OutboxMessageModel)
 
         result: Result[OutboxMessageModel] = await self._session.execute(statement=stmt)
 
@@ -131,7 +127,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
                 OutboxMessageModel.event_id == event_id,
                 OutboxMessageModel.status == MessageStatus.PROCESSING,
             )
-            .values(status=MessageStatus.PUBLISHED)
+            .values(status=MessageStatus.PUBLISHED, published_at=func.now())
             .execution_options(synchronize_session="fetch")
             .returning(OutboxMessageModel)
         )

@@ -1,5 +1,7 @@
 import logging
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from typing import override
 
 from sqlalchemy.exc import (
     IntegrityError,
@@ -22,6 +24,18 @@ logger = logging.getLogger(__name__)
 class SQLAlchemyTransactionalManagerAdapter(TransactionalManager):
     _session: AsyncSession
 
+    @override
+    def transaction(
+        self,
+        *,
+        nested: bool = False,
+    ) -> AbstractAsyncContextManager[object]:
+        if nested:
+            return self._session.begin_nested()
+
+        return self._session.begin()
+
+    @override
     async def commit(self) -> None:
         try:
             await self._session.commit()
@@ -40,9 +54,12 @@ class SQLAlchemyTransactionalManagerAdapter(TransactionalManager):
 
         logger.debug(
             msg="Transactional manager: commit done",
-            extra={"log_type": LogType.DEV,},
+            extra={
+                "log_type": LogType.DEV,
+            },
         )
 
+    @override
     async def flush(self) -> None:
         try:
             await self._session.flush()
@@ -74,5 +91,7 @@ class SQLAlchemyTransactionalManagerAdapter(TransactionalManager):
         else:
             logger.debug(
                 msg="Transactional manager: flush done",
-                extra={"log_type": LogType.DEV,},
+                extra={
+                    "log_type": LogType.DEV,
+                },
             )

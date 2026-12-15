@@ -6,6 +6,7 @@ from sqlalchemy import (
     Result,
     Select,
     Update,
+    func,
     select,
     update,
 )
@@ -15,6 +16,7 @@ from sqlalchemy.exc import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.infra.adapters.inbox_outbox.adapters.pending import next_pending
 from src.infra.adapters.inbox_outbox.convertors.inbox import (
     IntegrationEventInboxMessageConvertor,
 )
@@ -64,13 +66,7 @@ class SQLAlchemyInboxAdapter(Inbox):
             raise InboxMessageAlreadyExistException(event_id=event.event_id) from err
 
     async def get_next_pending(self) -> BaseIntegrationEvent | None:
-        stmt: Select[InboxMessageModel] = (
-            select(InboxMessageModel)
-            .where(InboxMessageModel.status == MessageStatus.PENDING)
-            .order_by(InboxMessageModel.event_created_at.asc())
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        )
+        stmt = next_pending(InboxMessageModel)
 
         result: Result[InboxMessageModel] = await self._session.execute(statement=stmt)
 
@@ -124,7 +120,7 @@ class SQLAlchemyInboxAdapter(Inbox):
                 InboxMessageModel.event_id == event_id,
                 InboxMessageModel.status == MessageStatus.PROCESSING,
             )
-            .values(status=MessageStatus.PUBLISHED)
+            .values(status=MessageStatus.PROCESSED, processed_at=func.now())
             .execution_options(synchronize_session="fetch")
             .returning(InboxMessageModel)
         )

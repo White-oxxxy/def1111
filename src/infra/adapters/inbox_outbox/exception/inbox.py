@@ -53,3 +53,16 @@ class InboxMessageNotFoundException(InboxException):
         message = f"Message with event id {self.event_id} not found!"
 
         return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class InboxMessageRejectedException(InboxException):
+    event_id: UUID
+
+    @property
+    def message(self) -> str:
+        return f"Inbox message {self.event_id} rejected"
