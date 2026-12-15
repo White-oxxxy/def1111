@@ -11,20 +11,21 @@ from src.application.ports.message_feed.exception import (
 )
 from src.application.ports.message_feed.query import MessageFeedQuery
 from src.application.ports.message_feed.read_model import MessageReadModel
-from src.infra.adapters.elasticsearch.adapter import ElasticsearchMessageAdapter
-from src.infra.adapters.elasticsearch.convertor import MessageDocumentConvertor
+from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.adapters.elasticsearch.exception import (
     ElasticsearchConfigurationException,
-    ElasticsearchDocumentException,
     ElasticsearchException,
 )
-from src.infra.adapters.elasticsearch.settings import ElasticsearchSettings
+from src.infra.adapters.elasticsearch.settings import ElasticsearchIndex
+from src.infra.convertors.message import MessageDocumentConvertor
+from src.infra.projections.message import MessageIndex
+from src.infra.readers.message import ElasticsearchMessageFeedReader
 
 
 @pytest.mark.parametrize("index", ["*", "other,index", "_all", ""])
 def test_invalid_index(index: str) -> None:
     with pytest.raises(ElasticsearchConfigurationException):
-        ElasticsearchSettings(url="http://localhost:9200", index=index)
+        ElasticsearchIndex(index)
 
 
 def test_invalid_message() -> None:
@@ -48,9 +49,9 @@ def test_invalid_period() -> None:
 
 async def test_failed_search() -> None:
     client = AsyncMock(spec=AsyncElasticsearch)
-    reader = ElasticsearchMessageAdapter(
-        client,
-        ElasticsearchSettings(url="http://localhost:9200"),
+    reader = ElasticsearchMessageFeedReader(
+        ElasticsearchAdapter(client),
+        MessageIndex("messages"),
         MessageDocumentConvertor(),
     )
     now = datetime.now(UTC)
@@ -60,18 +61,19 @@ async def test_failed_search() -> None:
         start=now,
         end=now + timedelta(days=1),
     )
-    client.search.return_value = {"timed_out": True}
-    with pytest.raises(ElasticsearchException):
+    client.search.return_value.body = {"timed_out": True}
+    with pytest.raises(MessageFeedException):
         await reader.read(query)
 
-    client.search.return_value = {
+    client.search.return_value.body = {
         "timed_out": False,
         "hits": {"hits": [{"_source": {}}]},
     }
-    with pytest.raises(ElasticsearchDocumentException):
+    with pytest.raises(InvalidMessageProjectionException):
         await reader.read(query)
 
     client.search.side_effect = TransportError("unavailable")
     with pytest.raises(MessageFeedException) as error:
         await reader.read(query)
-    assert isinstance(error.value.__cause__, TransportError)
+    assert isinstance(error.value.__cause__, ElasticsearchException)
+    assert isinstance(error.value.__cause__.__cause__, TransportError)

@@ -1,31 +1,36 @@
 import logging
-from dataclasses import dataclass
-from datetime import UTC
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from types import TracebackType
-from typing import override
+from typing import Any
 
 from elasticsearch import (
     ApiError,
     AsyncElasticsearch,
     BadRequestError,
     ConflictError,
+    NotFoundError,
     TransportError,
 )
 
-from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
-from src.application.ports.message_feed.query import MessageFeedQuery
-from src.application.ports.message_feed.read_model import MessageCursor, MessagePage, MessageReadModel
-from src.application.ports.message_feed.reader import MessageFeedReader
-from src.infra.adapters.elasticsearch.convertor import MessageDocumentConvertor
-from src.infra.adapters.elasticsearch.exception import ElasticsearchException
-from src.infra.adapters.elasticsearch.settings import ElasticsearchSettings
+from src.infra.adapters.elasticsearch.exception import (
+    ElasticsearchBulkException,
+    ElasticsearchException,
+    ElasticsearchVersionConflictException,
+)
+from src.infra.adapters.elasticsearch.settings import ElasticsearchIndex
 from src.infra.adapters.log.constants import LogType
 
 logger = logging.getLogger(__name__)
 
 
 class _ElasticsearchOperation:
-    def __init__(self, operation: str, index: str, **context: str) -> None:
+    def __init__(
+        self,
+        operation: str,
+        index: str,
+        **context: str,
+    ) -> None:
         self._extra = {
             "log_type": LogType.DEV,
             "operation": operation,
@@ -44,123 +49,198 @@ class _ElasticsearchOperation:
     ) -> None:
         if error is None:
             logger.debug(
-                msg="Elasticsearch: message operation completed", extra=self._extra
+                msg="Elasticsearch: operation completed",
+                extra=self._extra,
             )
+
+            return
+
+        if isinstance(error, ElasticsearchVersionConflictException):
+            logger.debug(
+                msg="Elasticsearch: document version conflict",
+                extra=self._extra,
+            )
+
             return
 
         logger.error(
-            msg="Elasticsearch: message operation failed",
-            extra={**self._extra, "error": type(error).__name__},
+            msg="Elasticsearch: operation failed",
+            extra={
+                **self._extra,
+                "error": type(error).__name__,
+            },
         )
+
         if isinstance(error, (ApiError, TransportError)):
             raise ElasticsearchException() from error
 
 
-@dataclass
-class ElasticsearchMessageAdapter(MessageFeedReader, MessageProjectionWriter):
-    _client: AsyncElasticsearch
-    _settings: ElasticsearchSettings
-    _convertor: MessageDocumentConvertor
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
+class ElasticsearchDocument:
+    id: str
+    source: Mapping[str, object] = field(repr=False)
+    version: int | None = None
 
-    async def ensure_index(self) -> None:
-        with _ElasticsearchOperation("ensure_index", self._settings.index):
-            if await self._client.indices.exists(index=self._settings.index):
+
+@dataclass
+class ElasticsearchAdapter:
+    _client: AsyncElasticsearch
+
+    async def create_index(
+        self,
+        index: ElasticsearchIndex,
+        mappings: Mapping[str, object],
+    ) -> None:
+        with _ElasticsearchOperation("create_index", index.name):
+            if await self._client.indices.exists(index=index.name):
                 return
 
             try:
                 await self._client.indices.create(
-                    index=self._settings.index,
-                    mappings={
-                        "dynamic": "strict",
-                        "properties": {
-                            "guild_discord_id": {"type": "keyword"},
-                            "channel_discord_id": {"type": "keyword"},
-                            "message_discord_id": {"type": "keyword"},
-                            "author_discord_id": {"type": "keyword"},
-                            "webhook_discord_id": {"type": "keyword"},
-                            "aggregate_version": {"type": "long"},
-                            "sent_at": {"type": "date_nanos"},
-                            "edited_at": {"type": "date_nanos"},
-                            "deleted": {"type": "boolean"},
-                            "text": {"type": "text", "index": False},
-                            "media": {"type": "object", "enabled": False},
-                        },
-                    },
+                    index=index.name,
+                    mappings=mappings,
                 )
+
             except BadRequestError as err:
                 if err.error != "resource_already_exists_exception":
                     raise
 
-    @override
-    async def save(self, message: MessageReadModel) -> None:
+    async def index(
+        self,
+        index: ElasticsearchIndex,
+        document: ElasticsearchDocument,
+    ) -> None:
         with _ElasticsearchOperation(
-            "save",
-            self._settings.index,
-            guild_discord_id=message.guild_discord_id,
-            message_discord_id=message.message_discord_id,
+            "index",
+            index.name,
+            document_id=document.id,
         ):
             try:
                 await self._client.index(
-                    index=self._settings.index,
-                    id=f"{message.guild_discord_id}:{message.message_discord_id}",
-                    document=self._convertor.to_document(message),
-                    version=message.aggregate_version + 1,
+                    index=index.name,
+                    id=document.id,
+                    document=document.source,
+                    version=document.version,
+                    version_type="external" if document.version is not None else None,
+                )
+
+            except ConflictError as err:
+                if err.error == "version_conflict_engine_exception":
+                    raise ElasticsearchVersionConflictException() from err
+
+                raise
+
+    async def bulk(
+        self,
+        index: ElasticsearchIndex,
+        documents: Sequence[ElasticsearchDocument],
+    ) -> None:
+        if not documents:
+            return
+
+        operations: list[Mapping[str, object]] = []
+
+        for document in documents:
+            metadata: dict[str, object] = {"_id": document.id}
+
+            if document.version is not None:
+                metadata.update(
+                    version=document.version,
                     version_type="external",
                 )
-            except ConflictError as err:
-                if err.error != "version_conflict_engine_exception":
-                    raise
 
-    @override
-    async def read(self, query: MessageFeedQuery) -> MessagePage:
-        after = query.after
-        with _ElasticsearchOperation(
-            "read",
-            self._settings.index,
-            guild_discord_id=query.guild_discord_id,
-            channel_discord_id=query.channel_discord_id,
-        ):
-            response = await self._client.search(
-                index=self._settings.index,
-                allow_partial_search_results=False,
-                track_total_hits=False,
-                query={
-                    "bool": {
-                        "filter": [
-                            {"term": {"guild_discord_id": query.guild_discord_id}},
-                            {"term": {"channel_discord_id": query.channel_discord_id}},
-                            {
-                                "range": {
-                                    "sent_at": {
-                                        "gte": query.start.astimezone(UTC).isoformat(),
-                                        "lt": query.end.astimezone(UTC).isoformat(),
-                                    }
-                                }
-                            },
-                        ]
-                    }
-                },
-                sort=[{"sent_at": "desc"}, {"message_discord_id": "desc"}],
-                search_after=[after.sent_at_ns, after.message_discord_id]
-                if after
-                else None,
-                size=query.limit + 1,
+            operations.extend(({"index": metadata}, document.source))
+
+        with _ElasticsearchOperation("bulk", index.name):
+            result = await self._client.bulk(
+                index=index.name,
+                operations=operations,
             )
-            if response["timed_out"]:
-                raise ElasticsearchException()
 
-            hits = response["hits"]["hits"]
-            cursor = None
-            if len(hits) > query.limit:
-                timestamp, message_id = hits[query.limit - 1]["sort"]
-                cursor = MessageCursor(
-                    sent_at_ns=timestamp, message_discord_id=message_id
+            if result["errors"]:
+                raise ElasticsearchBulkException(
+                    failed_ids=tuple(
+                        item["index"]["_id"]
+                        for item in result["items"]
+                        if "error" in item["index"]
+                    )
                 )
 
-            return MessagePage(
-                messages=tuple(
-                    self._convertor.from_document(hit["_source"])
-                    for hit in hits[: query.limit]
-                ),
-                next_cursor=cursor,
+    async def get(
+        self,
+        index: ElasticsearchIndex,
+        document_id: str,
+    ) -> dict[str, Any] | None:
+        with _ElasticsearchOperation(
+            "get",
+            index.name,
+            document_id=document_id,
+        ):
+            try:
+                result = await self._client.get(
+                    index=index.name,
+                    id=document_id,
+                )
+
+            except NotFoundError as err:
+                if isinstance(err.body, dict) and err.body.get("found") is False:
+                    return None
+
+                raise
+            return result["_source"]
+
+    async def delete(
+        self,
+        index: ElasticsearchIndex,
+        document_id: str,
+    ) -> bool:
+        with _ElasticsearchOperation(
+            "delete",
+            index.name,
+            document_id=document_id,
+        ):
+            try:
+                await self._client.delete(
+                    index=index.name,
+                    id=document_id,
+                )
+
+            except NotFoundError as err:
+                if isinstance(err.body, dict) and err.body.get("result") == "not_found":
+                    return False
+
+                raise
+            return True
+
+    async def search(
+        self,
+        index: ElasticsearchIndex,
+        *,
+        query: Mapping[str, Any],
+        size: int = 10,
+        sort: Sequence[Mapping[str, Any]] | None = None,
+        search_after: Sequence[Any] | None = None,
+        aggregations: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        with _ElasticsearchOperation("search", index.name):
+            response = await self._client.search(
+                index=index.name,
+                allow_partial_search_results=False,
+                track_total_hits=False,
+                query=query,
+                sort=sort,
+                search_after=search_after,
+                size=size,
+                aggregations=aggregations,
             )
+
+            body = response.body
+
+            if body["timed_out"] or body.get("_shards", {}).get("failed"):
+                raise ElasticsearchException()
+
+            return body

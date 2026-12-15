@@ -12,7 +12,6 @@ from src.application.ports.message_feed.reader import MessageFeedReader
 
 async def test_message_feed(container: AsyncContainer, message_index: str) -> None:
     writer = await container.get(MessageProjectionWriter)
-    reader = await container.get(MessageFeedReader)
     client = await container.get(AsyncElasticsearch)
     start = datetime(2026, 1, 1, 12, 0, 0, 123456, tzinfo=UTC)
     query = MessageFeedQuery(
@@ -52,9 +51,11 @@ async def test_message_feed(container: AsyncContainer, message_index: str) -> No
     document = await client.get(index=message_index, id="1:4")
     assert document["_source"]["text"] is None
     assert document["_source"]["media"] is None
-    first = await reader.read(query)
-    assert first.messages == (replace(deleted, text=None, media=None),)
-    assert first.next_cursor is not None
-    second = await reader.read(replace(query, after=first.next_cursor))
-    assert second.messages == (message,)
-    assert second.next_cursor is None
+    async with container() as request:
+        reader = await request.get(MessageFeedReader)
+        first = await reader.read(query)
+        assert first.messages == (replace(deleted, text=None, media=None),)
+        assert first.next_cursor is not None
+        second = await reader.read(replace(query, after=first.next_cursor))
+        assert second.messages == (message,)
+        assert second.next_cursor is None

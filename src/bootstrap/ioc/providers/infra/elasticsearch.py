@@ -1,12 +1,10 @@
 import os
 from collections.abc import AsyncIterator
 
-from dishka import Provider, Scope, alias, provide
+from dishka import Provider, Scope, provide
 from elasticsearch import AsyncElasticsearch
 
-from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
-from src.application.ports.message_feed.reader import MessageFeedReader
-from src.infra.adapters.elasticsearch.adapter import ElasticsearchMessageAdapter
+from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.adapters.elasticsearch.exception import (
     ElasticsearchConfigurationException,
 )
@@ -18,7 +16,6 @@ class ElasticsearchProvider(Provider):
     def settings(self) -> ElasticsearchSettings:
         return ElasticsearchSettings(
             url=os.getenv("ELASTICSEARCH_URL", "http://127.0.0.1:9200"),
-            index=os.getenv("ELASTICSEARCH_MESSAGE_INDEX", "analytics-messages-v1"),
             api_key=os.getenv("ELASTICSEARCH_API_KEY") or None,
         )
 
@@ -36,12 +33,4 @@ class ElasticsearchProvider(Provider):
         finally:
             await client.close()
 
-    adapter = provide(ElasticsearchMessageAdapter, scope=Scope.APP)
-    reader = alias(ElasticsearchMessageAdapter, provides=MessageFeedReader)
-
-    @provide(scope=Scope.APP)
-    async def writer(
-        self, adapter: ElasticsearchMessageAdapter
-    ) -> MessageProjectionWriter:
-        await adapter.ensure_index()
-        return adapter
+    adapter = provide(ElasticsearchAdapter, scope=Scope.APP)

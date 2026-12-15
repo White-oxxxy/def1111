@@ -9,7 +9,6 @@ from src.application.ports.message_feed.exception import (
     InvalidMessageProjectionException,
 )
 from src.application.ports.message_feed.read_model import MessageReadModel
-from src.infra.adapters.elasticsearch.exception import ElasticsearchDocumentException
 
 
 class MessageDocumentConvertor:
@@ -30,5 +29,6 @@ class MessageDocumentConvertor:
     def from_document(self, document: dict[str, object]) -> MessageReadModel:
         try:
             return self._redact(self._retort.load(document, MessageReadModel))
-        except (LoadError, InvalidMessageProjectionException) as err:
-            raise ElasticsearchDocumentException() from err
+
+        except LoadError as err:
+            raise InvalidMessageProjectionException() from err

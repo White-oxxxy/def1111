@@ -1,11 +1,13 @@
 from dataclasses import dataclass
 
-from src.application.ports.message_feed.exception import MessageFeedException
 from src.infra.adapters.exception import InfraAdaptersException
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class ElasticsearchException(MessageFeedException, InfraAdaptersException):
+class ElasticsearchException(InfraAdaptersException):
+    def __str__(self) -> str:
+        return self.message
+
     @property
     def message(self) -> str:
         return "Elasticsearch operation failed"
@@ -19,7 +21,16 @@ class ElasticsearchConfigurationException(ElasticsearchException):
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class ElasticsearchDocumentException(ElasticsearchException):
+class ElasticsearchVersionConflictException(ElasticsearchException):
     @property
     def message(self) -> str:
-        return "Invalid Elasticsearch message document"
+        return "Elasticsearch document version conflict"
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class ElasticsearchBulkException(ElasticsearchException):
+    failed_ids: tuple[str, ...]
+
+    @property
+    def message(self) -> str:
+        return "Elasticsearch bulk operation failed"

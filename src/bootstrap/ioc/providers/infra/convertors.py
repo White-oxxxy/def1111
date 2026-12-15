@@ -1,6 +1,5 @@
 from dishka import Provider, Scope, provide
 
-from src.infra.adapters.elasticsearch.convertor import MessageDocumentConvertor
 from src.infra.adapters.inbox_outbox.convertors.contracts import (
     IntegrationEventTypeMap,
     create_integration_event_type_map,
@@ -20,6 +19,7 @@ from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
 from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
     OutboxMessageIntegrationEventConvertor,
 )
+from src.infra.convertors.message import MessageDocumentConvertor
 
 
 class ConvertorsProvider(Provider):
