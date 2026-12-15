@@ -42,7 +42,7 @@ class MessageContentValue(CompositeValueObject):
     media: tuple[MessageMediaValue, ...] | None = None
 
     def validate(self) -> None:
-        if not isinstance(self.media, tuple):
+        if self.media is not None and not isinstance(self.media, tuple):
             raise UnsupportedCollectionTypeForMediaException()
             
         if (
