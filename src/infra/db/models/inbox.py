@@ -60,6 +60,15 @@ class InboxMessageModel(TimedBaseModel):
 
     __table_args__ = (
         Index(
+            "ix_inbox_active_queue",
+            event_created_at,
+            id,
+            source_context,
+            aggregate_type,
+            aggregate_id,
+            postgresql_where=status.in_((MessageStatus.PENDING, MessageStatus.PROCESSING)),
+        ),
+        Index(
             "ix_inbox_event_id_processing",
             "event_id",
             postgresql_where=(status == MessageStatus.PROCESSING)

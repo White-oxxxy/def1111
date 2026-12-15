@@ -68,11 +68,7 @@ class SQLAlchemyInboxAdapter(Inbox):
             raise InboxMessageAlreadyExistException(event_id=event.event_id) from err
 
     async def get_next_pending(self) -> BaseIntegrationEvent | None:
-        stmt = next_pending(InboxMessageModel)
-
-        result: Result[InboxMessageModel] = await self._session.execute(statement=stmt)
-
-        message_orm: InboxMessageModel | None = result.scalar_one_or_none()
+        message_orm = await next_pending(self._session, InboxMessageModel)
 
         if message_orm is None:
             logger.debug(

@@ -73,11 +73,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
             raise OutboxMessageAlreadyExistException(event_id=event.id) from err
 
     async def get_next_pending(self) -> BaseIntegrationEvent | None:
-        stmt = next_pending(OutboxMessageModel)
-
-        result: Result[OutboxMessageModel] = await self._session.execute(statement=stmt)
-
-        message_orm: OutboxMessageModel | None = result.scalar_one_or_none()
+        message_orm = await next_pending(self._session, OutboxMessageModel)
 
         if message_orm is None:
             logger.debug(

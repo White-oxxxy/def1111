@@ -1,40 +1,41 @@
-from sqlalchemy import (
-    Select,
-    select,
-    tuple_,
-)
-from sqlalchemy.orm import aliased
+from sqlalchemy import select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infra.adapters.inbox_outbox.message import MessageStatus
 from src.infra.db.models.inbox import InboxMessageModel
 from src.infra.db.models.outbox import OutboxMessageModel
 
 
-def next_pending[T: (InboxMessageModel, OutboxMessageModel)](
+async def next_pending[T: (InboxMessageModel, OutboxMessageModel)](
+    session: AsyncSession,
     model: type[T],
-) -> Select[T]:
-    previous = aliased(model)
-
-    has_predecessor = (
-        select(previous.id)
-        .where(
-            previous.source_context == model.source_context,
-            previous.aggregate_type == model.aggregate_type,
-            previous.aggregate_id == model.aggregate_id,
-            previous.status.in_((MessageStatus.PENDING, MessageStatus.PROCESSING)),
-            tuple_(previous.event_created_at, previous.id)
-            < tuple_(model.event_created_at, model.id),
-        )
-        .exists()
-    )
-
-    return (
-        select(model)
-        .where(
-            model.status == MessageStatus.PENDING,
-            ~has_predecessor,
-        )
+) -> T | None:
+    aggregate = (model.source_context, model.aggregate_type, model.aggregate_id)
+    candidates = (
+        select(model.id, *aggregate)
+        .where(model.status.in_((MessageStatus.PENDING, MessageStatus.PROCESSING)))
         .order_by(model.event_created_at, model.id)
-        .with_for_update(skip_locked=True)
         .limit(1)
     )
+
+    while (candidate := (await session.execute(candidates)).first()) is not None:
+        statement = (
+            select(model)
+            .where(model.id == candidate.id, model.status == MessageStatus.PENDING)
+            .with_for_update(skip_locked=True)
+        )
+        message = await session.scalar(statement)
+
+        if message is not None:
+            return message
+
+        candidates = candidates.where(
+            tuple_(*aggregate)
+            != tuple_(
+                candidate.source_context,
+                candidate.aggregate_type,
+                candidate.aggregate_id,
+            )
+        )
+
+    return None
