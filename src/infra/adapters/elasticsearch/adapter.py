@@ -12,14 +12,10 @@ from elasticsearch import (
     TransportError,
 )
 
-from src.application.ports.message_feed.port import (
-    MessageCursor,
-    MessageFeedQuery,
-    MessageFeedReader,
-    MessagePage,
-    MessageProjectionWriter,
-    MessageReadModel,
-)
+from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
+from src.application.ports.message_feed.query import MessageFeedQuery
+from src.application.ports.message_feed.read_model import MessageCursor, MessagePage, MessageReadModel
+from src.application.ports.message_feed.reader import MessageFeedReader
 from src.infra.adapters.elasticsearch.convertor import MessageDocumentConvertor
 from src.infra.adapters.elasticsearch.exception import ElasticsearchException
 from src.infra.adapters.elasticsearch.settings import ElasticsearchSettings

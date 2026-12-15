@@ -9,7 +9,8 @@ from src.application.ports.message_feed.exception import (
     InvalidMessageProjectionException,
     MessageFeedException,
 )
-from src.application.ports.message_feed.port import MessageFeedQuery, MessageReadModel
+from src.application.ports.message_feed.query import MessageFeedQuery
+from src.application.ports.message_feed.read_model import MessageReadModel
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchMessageAdapter
 from src.infra.adapters.elasticsearch.convertor import MessageDocumentConvertor
 from src.infra.adapters.elasticsearch.exception import (

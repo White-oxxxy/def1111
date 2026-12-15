@@ -8,7 +8,7 @@ from adaptix.load_error import LoadError
 from src.application.ports.message_feed.exception import (
     InvalidMessageProjectionException,
 )
-from src.application.ports.message_feed.port import MessageReadModel
+from src.application.ports.message_feed.read_model import MessageReadModel
 from src.infra.adapters.elasticsearch.exception import ElasticsearchDocumentException
 
 

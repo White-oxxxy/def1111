@@ -4,10 +4,8 @@ from collections.abc import AsyncIterator
 from dishka import Provider, Scope, alias, provide
 from elasticsearch import AsyncElasticsearch
 
-from src.application.ports.message_feed.port import (
-    MessageFeedReader,
-    MessageProjectionWriter,
-)
+from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
+from src.application.ports.message_feed.reader import MessageFeedReader
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchMessageAdapter
 from src.infra.adapters.elasticsearch.exception import (
     ElasticsearchConfigurationException,

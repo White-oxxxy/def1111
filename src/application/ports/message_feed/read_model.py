@@ -1,17 +1,18 @@
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
 from src.application.ports.message_feed.exception import (
-    InvalidMessageFeedQueryException,
     InvalidMessageProjectionException,
 )
-from src.application.ports.reader.base import Reader
 from src.application.ports.reader.read_model import BaseReadModel
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
 class MessageMedia:
     media_discord_id: str
     kind: Literal["image", "gif", "sticker"]
@@ -20,7 +21,10 @@ class MessageMedia:
     content_type: str | None = None
 
 
-@dataclass(slots=True, kw_only=True)
+@dataclass(
+    slots=True,
+    kw_only=True,
+)
 class MessageReadModel(BaseReadModel):
     guild_discord_id: str
     channel_discord_id: str
@@ -48,44 +52,21 @@ class MessageReadModel(BaseReadModel):
             raise InvalidMessageProjectionException()
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
 class MessageCursor:
     sent_at_ns: int
     message_discord_id: str
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class MessageFeedQuery:
-    guild_discord_id: str
-    channel_discord_id: str
-    start: datetime
-    end: datetime
-    limit: int = 50
-    after: MessageCursor | None = None
-
-    def __post_init__(self) -> None:
-        if (
-            not self.guild_discord_id
-            or not self.channel_discord_id
-            or self.start.utcoffset() is None
-            or self.end.utcoffset() is None
-            or self.start >= self.end
-            or not 1 <= self.limit <= 100
-        ):
-            raise InvalidMessageFeedQueryException()
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
 class MessagePage:
     messages: tuple[MessageReadModel, ...]
     next_cursor: MessageCursor | None
-
-
-class MessageFeedReader(Reader):
-    @abstractmethod
-    async def read(self, query: MessageFeedQuery) -> MessagePage: ...
-
-
-class MessageProjectionWriter(ABC):
-    @abstractmethod
-    async def save(self, message: MessageReadModel) -> None: ...

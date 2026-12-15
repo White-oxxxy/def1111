@@ -4,13 +4,10 @@ from datetime import UTC, datetime, timedelta
 from dishka import AsyncContainer
 from elasticsearch import AsyncElasticsearch
 
-from src.application.ports.message_feed.port import (
-    MessageFeedQuery,
-    MessageFeedReader,
-    MessageMedia,
-    MessageProjectionWriter,
-    MessageReadModel,
-)
+from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
+from src.application.ports.message_feed.query import MessageFeedQuery
+from src.application.ports.message_feed.read_model import MessageMedia, MessageReadModel
+from src.application.ports.message_feed.reader import MessageFeedReader
 
 
 async def test_message_feed(container: AsyncContainer, message_index: str) -> None:
