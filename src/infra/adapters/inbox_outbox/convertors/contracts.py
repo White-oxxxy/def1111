@@ -15,7 +15,6 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventNotRegisteredException,
     InvalidIntegrationEventContractException,
 )
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
 from src.infra.adapters.message_broker.integration_events import (
     core,
 )
@@ -30,6 +29,9 @@ from src.infra.adapters.message_broker.integration_events import (
 )
 from src.infra.adapters.message_broker.integration_events import (
     voice as voice_events,
+)
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
 )
 
 

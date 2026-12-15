@@ -10,7 +10,9 @@ from src.infra.adapters.inbox_outbox.convertors.integration import (
     IntegrationEventMessageConvertor,
 )
 from src.infra.adapters.inbox_outbox.message import InboxMessage
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 
 
 class IntegrationEventInboxMessageConvertor:

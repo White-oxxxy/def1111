@@ -44,7 +44,9 @@ from src.infra.adapters.message_broker.exception import (
     EventSerializationException,
     SchemaRegistryUnavailableException,
 )
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
 )

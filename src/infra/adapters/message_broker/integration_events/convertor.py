@@ -2,7 +2,9 @@ from typing import cast
 
 from adaptix import Chain, Retort, dumper
 
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 
 
 class IntegrationEventConvertor:

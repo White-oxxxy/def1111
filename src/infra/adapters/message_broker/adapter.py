@@ -9,7 +9,9 @@ from src.infra.adapters.message_broker.exception import (
     IncorrectMessageBodyException,
     MessagePublishException,
 )
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 from src.infra.adapters.message_broker.message import Message
 from src.infra.adapters.message_broker.port import MessageBroker
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec

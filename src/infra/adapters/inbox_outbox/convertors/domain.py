@@ -37,7 +37,9 @@ from src.infra.adapters.inbox_outbox.convertors.contracts import (
 from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventConversionException,
 )
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 from src.infra.adapters.message_broker.integration_events.reaction import ReactionKey
 
 

@@ -71,7 +71,9 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventNotRegisteredException,
     InvalidIntegrationEventContractException,
 )
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 from src.infra.adapters.message_broker.integration_events.message import (
     MessageCreatedIntegrationEvent,
     MessageIntegrationEvent,

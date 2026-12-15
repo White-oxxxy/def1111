@@ -12,7 +12,9 @@ from src.infra.adapters.inbox_outbox.exception.inbox import (
 from src.infra.adapters.inbox_outbox.message import MessageStatus
 from src.infra.adapters.inbox_outbox.ports.inbox import Inbox
 from src.infra.adapters.log.constants import LogType
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 
 logger = logging.getLogger(__name__)
 

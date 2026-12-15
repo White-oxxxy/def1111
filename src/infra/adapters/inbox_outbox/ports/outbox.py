@@ -3,7 +3,9 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from src.domain.event.base import DomainEvent
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 
 
 @dataclass

@@ -6,7 +6,9 @@ from msgspec import (
 )
 
 from src.domain.uuid7 import uuid7_native
-from src.infra.adapters.message_broker.integration_event import BaseIntegrationEvent
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 
 
 class Message(
