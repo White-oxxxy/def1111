@@ -33,6 +33,9 @@ from src.application.command.reaction.record_reaction_snapshot.handler import (
 from src.application.command.stage.discover_stage_instance.handler import (
     DiscoverStageInstanceCommandHandler,
 )
+from src.application.command.stage.observe_stage_started.handler import (
+    ObserveStageStartedCommandHandler,
+)
 from src.application.command.voice.interrupt_voice_observation.handler import (
     InterruptVoiceObservationCommandHandler,
 )
@@ -99,5 +102,9 @@ class CommandsProvider(Provider):
     )
     discover_stage_instance = provide(
         DiscoverStageInstanceCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    observe_stage_started = provide(
+        ObserveStageStartedCommandHandler,
         scope=Scope.REQUEST,
     )
