@@ -127,7 +127,6 @@ def test_invalid_contract_is_a_convertor_error() -> None:
 
 
 def test_invalid_and_conflicting_versions(contracts: IntegrationEventTypeMap) -> None:
-
     @dataclass(frozen=True, slots=True, kw_only=True)
     class InvalidVersion(MessageCreatedIntegrationEvent):
         event_version: int = 0
@@ -141,6 +140,40 @@ def test_invalid_and_conflicting_versions(contracts: IntegrationEventTypeMap) ->
 
     with pytest.raises(IntegrationEventAlreadyRegisteredException):
         contracts.register(MessageCreatedDomainEvent, DuplicateVersion)
+    assert (
+        contracts.get_by_domain(MessageCreatedDomainEvent)
+        is MessageCreatedIntegrationEvent
+    )
+
+
+def test_incoming_contracts_do_not_change_domain_publication() -> None:
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class ExternalEvent(BaseIntegrationEvent):
+        source_context: str = "Collector"
+        event_type: str = "message.observed"
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class ExternalEventV2(ExternalEvent):
+        event_version: int = 2
+
+    contracts = IntegrationEventTypeMap()
+    contracts.register_incoming(ExternalEvent)
+    contracts.register_incoming(ExternalEventV2)
+    contracts.register_incoming(ExternalEvent)
+
+    assert len(contracts) == 2
+    assert contracts.get("Collector", "message.observed", 1) is ExternalEvent
+    assert contracts.get("Collector", "message.observed", 2) is ExternalEventV2
+    assert not contracts.items()
+
+    with pytest.raises(IntegrationEventAlreadyRegisteredException):
+        contracts.register(MessageCreatedDomainEvent, ExternalEvent)
+
+    contracts.register(MessageCreatedDomainEvent, MessageCreatedIntegrationEvent)
+
+    with pytest.raises(IntegrationEventAlreadyRegisteredException):
+        contracts.register_incoming(MessageCreatedIntegrationEvent)
+
     assert (
         contracts.get_by_domain(MessageCreatedDomainEvent)
         is MessageCreatedIntegrationEvent

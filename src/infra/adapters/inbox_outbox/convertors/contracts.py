@@ -38,7 +38,7 @@ from src.infra.adapters.message_broker.integration_events.base import (
 class IntegrationEventTypeMap:
     def __init__(self) -> None:
         self._map: dict[tuple[str, str, int], type[BaseIntegrationEvent]] = {}
-        self._owners: dict[tuple[str, str], type[DomainEvent]] = {}
+        self._owners: dict[tuple[str, str], type[DomainEvent] | None] = {}
         self._by_domain: dict[type[DomainEvent], type[BaseIntegrationEvent]] = {}
 
     @staticmethod
@@ -67,10 +67,27 @@ class IntegrationEventTypeMap:
         domain_event_class: type[DomainEvent],
         event_class: type[BaseIntegrationEvent],
     ) -> None:
+        self._register(event_class, domain_event_class)
+
+    def register_incoming(
+        self,
+        event_class: type[BaseIntegrationEvent],
+    ) -> None:
+        self._register(event_class, None)
+
+    def _register(
+        self,
+        event_class: type[BaseIntegrationEvent],
+        domain_event_class: type[DomainEvent] | None,
+    ) -> None:
         key = self._key(event_class)
         source_context, event_type, event_version = key
         family = (source_context, event_type)
-        current = self._by_domain.get(domain_event_class)
+        current = (
+            self._by_domain.get(domain_event_class)
+            if domain_event_class is not None
+            else None
+        )
         active = self._key(current) if current is not None else None
 
         if (
@@ -85,7 +102,9 @@ class IntegrationEventTypeMap:
         self._owners[family] = domain_event_class
         self._map[key] = event_class
 
-        if active is None or event_version > active[2]:
+        if domain_event_class is not None and (
+            active is None or event_version > active[2]
+        ):
             self._by_domain[domain_event_class] = event_class
 
     def get(
