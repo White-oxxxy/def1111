@@ -15,7 +15,7 @@ class HandlerLogContext(LogContext):
         logger: logging.Logger,
         handler_name: str,
         operation: str,
-        **identifiers: str | UUID,
+        **identifiers: str | UUID | None,
     ) -> None:
         super().__init__(
             handler_name=handler_name,

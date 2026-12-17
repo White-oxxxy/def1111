@@ -19,6 +19,7 @@ from src.domain.event.reaction import (
     ReactionsClearedDomainEvent,
     ReactionStateSnapshotRecordedDomainEvent,
 )
+from src.domain.values.channel import ChannelDiscordIdValue
 from src.domain.values.reaction.base import (
     ReactionKeyValue,
     ReactionStreamKey,
@@ -35,6 +36,10 @@ class MessageReactionAggregate(ActivityAggregate):
     _stream_key: ReactionStreamKey | None = field(default=None, init=False)
     _active: set[ReactionKeyValue] = field(default_factory=set, init=False)
     closed: bool = field(default=False, init=False)
+
+    @property
+    def channel_discord_id(self) -> ChannelDiscordIdValue | None:
+        return self._stream_key[1] if self._stream_key is not None else None
 
     @property
     def active(self) -> frozenset[ReactionKeyValue]:

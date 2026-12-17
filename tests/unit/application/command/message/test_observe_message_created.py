@@ -62,6 +62,7 @@ def store() -> AsyncMock:
     store.get_or_create_stream.return_value = EntityIdValue(uuid4())
     store.find_stream.return_value = None
     store.load.return_value = []
+    store.has_observation.return_value = False
 
     return store
 

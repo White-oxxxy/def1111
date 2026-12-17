@@ -89,6 +89,14 @@ class EventStore(ABC):
         raise NotImplementedError()
 
     @abstractmethod
+    async def has_observation(
+        self,
+        aggregate_id: EntityIdValue,
+        observation_id: UUID,
+    ) -> bool:
+        raise NotImplementedError()
+
+    @abstractmethod
     async def save(
         self,
         events: list[DomainEvent],

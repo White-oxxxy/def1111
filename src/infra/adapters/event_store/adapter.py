@@ -85,6 +85,22 @@ class SQLAlchemyEventStoreAdapter(EventStore):
 
             return EntityIdValue(aggregate_id)
 
+    async def has_observation(
+        self,
+        aggregate_id: EntityIdValue,
+        observation_id: UUID,
+    ) -> bool:
+        statement = select(
+            select(DomainEventModel.event_id)
+            .where(
+                DomainEventModel.aggregate_id == aggregate_id.value,
+                DomainEventModel.observation_id == observation_id,
+            )
+            .exists()
+        )
+
+        return bool(await self._session.scalar(statement))
+
     async def get_current_agg_version(
         self,
         aggregate_id: EntityIdValue,
@@ -191,9 +207,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
                 ):
                     raise InvalidEventBatchException()
 
-                models.append(
-                    self._events.to_orm(event, observation_id=observation_id)
-                )
+                models.append(self._events.to_orm(event, observation_id=observation_id))
 
             statement = (
                 update(AggregateStreamModel)
