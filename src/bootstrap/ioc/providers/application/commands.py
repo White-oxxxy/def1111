@@ -30,6 +30,9 @@ from src.application.command.reaction.observe_reaction_removed.handler import (
 from src.application.command.reaction.record_reaction_snapshot.handler import (
     RecordReactionSnapshotCommandHandler,
 )
+from src.application.command.stage.discover_stage_instance.handler import (
+    DiscoverStageInstanceCommandHandler,
+)
 from src.application.command.voice.interrupt_voice_observation.handler import (
     InterruptVoiceObservationCommandHandler,
 )
@@ -92,5 +95,9 @@ class CommandsProvider(Provider):
     )
     reconcile_voice_state = provide(
         ReconcileVoiceStateCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    discover_stage_instance = provide(
+        DiscoverStageInstanceCommandHandler,
         scope=Scope.REQUEST,
     )
