@@ -4,20 +4,19 @@
 
 ## Локальная инфраструктура
 
-Нужны Docker Compose с поддержкой `include` и [just](https://github.com/casey/just). Команда `just` показывает список команд. Общая конфигурация находится в [compose.yaml](docker_compose/compose.yaml).
+Нужны Docker Compose с поддержкой `include` и [just](https://github.com/casey/just). Команда `just` показывает список команд. [Compose Analytics](docker_compose/compose.yaml) управляет хранилищами сервиса.
 
-| Сервис | Запуск | Остановка | С хоста | В сети Compose |
+| Сервис | Запуск | Остановка | С хоста | В сети Analytics |
 | --- | --- | --- | --- | --- |
-| Kafka | `just kafka` | `just kafka-down` | `127.0.0.1:9092` | `kafka:29092` |
-| Schema Registry | `just registry` | `just registry-down` | [Список схем](http://127.0.0.1:8081/subjects) | `http://schema_registry:8081` |
-| Vector | `just vector-up` | `just vector-down` | `127.0.0.1:24224` | `vector:24224` |
 | CockroachDB | `just cockroach` | `just cockroach-down` | `127.0.0.1:26257` | `cockroach:26257` |
 | Elasticsearch | `just elastic` | `just elastic-down` | `http://127.0.0.1:9200` | `http://elasticsearch:9200` |
 | S3 (Moto) | `just s3` | `just s3-down` | `http://127.0.0.1:5000` | `http://s3:5000` |
 
-`just registry` запускает и Kafka. Для управления фоновыми сервисами используйте `just up`, `just ps` и `just down`. Для просмотра логов выполните `just logs` или, например, `just logs kafka`.
+Команды `just up`, `just ps`, `just logs` и `just down` работают только с Analytics. Kafka, Schema Registry и Vector находятся в [discord-infrastructure](https://github.com/White-oxxxy/discord-infrastructure). В этом репозитории выполните `just up` для запуска Kafka и реестра. С хоста они доступны по адресам `127.0.0.1:9092` и `http://127.0.0.1:8081`.
 
-Команда `just sql` открывает SQL-консоль CockroachDB. [Веб-интерфейс](http://127.0.0.1:8080) доступен на порту 8080. Локальные CockroachDB и Moto хранят данные в памяти до остановки. Kafka хранит топики и схемы в томе Docker.
+Для `just test-docker` и `just run-logs` клонируйте инфраструктуру рядом с Analytics или укажите её каталог в `DISCORD_INFRASTRUCTURE`. Тестовый контейнер подключается к общей сети `discord-shared`. При переименовании сети задайте одинаковый `DISCORD_NETWORK` в обоих проектах.
+
+Команда `just sql` открывает SQL-консоль CockroachDB. [Веб-интерфейс](http://127.0.0.1:8080) доступен на порту 8080. Локальные CockroachDB и Moto хранят данные в памяти до остановки.
 
 ## FastAPI
 
@@ -31,12 +30,9 @@
 | --- | --- |
 | `LOG_FORMAT=console uv run --locked discord-analytics` | Читаемый вывод в терминале |
 | `uv run --locked discord-analytics` | JSON в stdout по умолчанию |
-| `just run-logs` | Отправка тестовой записи через [Vector](docker_compose/vector/config.yaml) в Kafka |
-| `just vector` | Чтение JSON из stdin до закрытия потока |
+| `just run-logs` | Отправка тестовой записи через Vector в Kafka |
 
-Формат выбирается через `LOG_FORMAT=json` или `LOG_FORMAT=console`. Для отладки укажите `LOG_LEVEL=DEBUG` вместо `INFO`. Команды отправки используют JSON. Топик задаётся через `KAFKA_LOG_TOPIC` (по умолчанию `analytics.logs.v1`), порт приёма Docker — через `VECTOR_PORT` (по умолчанию `24224`).
-
-`just vector-up` запускает Vector и Kafka для приёма логов по протоколу Fluent. Профиль `logging` исключён из обычного `just up`.
+Формат выбирается через `LOG_FORMAT=json` или `LOG_FORMAT=console`. Для отладки укажите `LOG_LEVEL=DEBUG` вместо `INFO`. Команда `just run-logs` использует JSON. Для приёма логов по протоколу Fluent выполните `just vector-up` в репозитории инфраструктуры. Там же задаются `KAFKA_LOG_TOPIC` и `VECTOR_PORT`.
 
 ## Elasticsearch
 
@@ -83,4 +79,4 @@ uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"
 | `just test` | Весь набор с покрытием кода |
 | `just test-docker` | Весь набор в Docker Compose, без локального Python и uv |
 
-Без just можно выполнить `uv run --locked pytest --cov=src` или `docker compose -f docker_compose/tests.yaml run --build --rm tests`.
+Без just можно выполнить `uv run --locked pytest --cov=src`. Для запуска в Compose сначала поднимите Kafka и Schema Registry в `discord-infrastructure`, затем выполните `docker compose -f docker_compose/tests.yaml run --build --rm tests` в Analytics.

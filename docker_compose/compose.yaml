@@ -1,6 +1,6 @@
+name: discord-analytics
+
 include:
-  - schema_registry.yaml
   - cockroach.yaml
   - s3.yaml
   - elasticsearch.yaml
-  - vector.yaml

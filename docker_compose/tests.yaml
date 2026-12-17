@@ -1,3 +1,5 @@
+name: discord-analytics
+
 include:
   - compose.yaml
 
@@ -8,14 +10,15 @@ services:
       args:
         UV_NO_DEV: "false"
     depends_on:
-      schema_registry:
-        condition: service_healthy
       cockroach:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
       s3:
         condition: service_healthy
+    networks:
+      - default
+      - messaging
     environment:
       TEST_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       TEST_SCHEMA_REGISTRY_URL: http://schema_registry:8081
@@ -27,3 +30,8 @@ services:
       - ../migrations:/app/migrations:ro
       - ../pyproject.toml:/app/pyproject.toml:ro
     command: ["python", "-m", "pytest", "-p", "no:cacheprovider", "-v", "tests"]
+
+networks:
+  messaging:
+    name: ${DISCORD_NETWORK:-discord-shared}
+    external: true

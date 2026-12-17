@@ -1,4 +1,0 @@
-sources:
-  stdout:
-    type: fluent
-    address: "0.0.0.0:24224"

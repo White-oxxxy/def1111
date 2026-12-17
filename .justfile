@@ -1,69 +1,51 @@
 set dotenv-load
 
 compose := if path_exists(".dev.env") == "true" { "docker compose --env-file .dev.env" } else { "docker compose" }
-infra := compose + " -f docker_compose/compose.yaml"
+services := compose + " -f docker_compose/compose.yaml"
+
+infrastructure := env("DISCORD_INFRASTRUCTURE", "../discord-infrastructure")
 
 default:
     @just --list
 
 up:
-    {{ infra }} up -d --wait
+    {{ services }} up -d --wait
 
-down: vector-down
-    {{ infra }} --profile logging down
+down:
+    {{ services }} down
 
 ps:
-    {{ infra }} --profile logging ps -a
+    {{ services }} ps -a
 
 logs $service="":
-    {{ infra }} logs --tail=100 -f ${service:+"$service"}
-
-kafka:
-    {{ infra }} up -d --wait kafka
-
-kafka-down:
-    {{ infra }} stop kafka
-
-registry:
-    {{ infra }} up -d --wait schema_registry
-
-registry-down:
-    {{ infra }} stop schema_registry
-
-vector: kafka
-    @{{ infra }} run --rm --no-deps -T vector --config /etc/vector/stdin.yaml --config /etc/vector/config.yaml
-
-vector-up:
-    {{ infra }} up -d --wait vector
-
-vector-down:
-    @{{ infra }} --profile logging ps -aq vector | while read -r container; do docker stop "$container"; done
+    {{ services }} logs --tail=100 -f ${service:+"$service"}
 
 run-logs:
-    bash -o pipefail -c 'LOG_FORMAT=json uv run --locked discord-analytics | just vector'
+    bash -o pipefail -c 'LOG_FORMAT=json uv run --locked discord-analytics | just --justfile "$1/.justfile" vector' _ "{{ infrastructure }}"
 
 cockroach:
-    {{ infra }} up -d --wait cockroach
+    {{ services }} up -d --wait cockroach
 
 cockroach-down:
-    {{ infra }} stop cockroach
+    {{ services }} stop cockroach
 
 sql: cockroach
-    {{ infra }} exec cockroach cockroach sql --insecure
+    {{ services }} exec cockroach cockroach sql --insecure
 
 s3:
-    {{ infra }} up -d --wait s3
+    {{ services }} up -d --wait s3
 
 s3-down:
-    {{ infra }} stop s3
+    {{ services }} stop s3
 
 elastic:
-    {{ infra }} up -d --wait elasticsearch
+    {{ services }} up -d --wait elasticsearch
 
 elastic-down:
-    {{ infra }} stop elasticsearch
+    {{ services }} stop elasticsearch
 
 test-docker:
+    just --justfile "{{ infrastructure }}/.justfile" registry
     {{ compose }} -f docker_compose/tests.yaml run --build --rm tests
 
 test:
