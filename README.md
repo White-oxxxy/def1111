@@ -20,9 +20,9 @@
 
 ## Elasticsearch
 
-Для ленты сообщений используются `ELASTICSEARCH_URL` (по умолчанию `http://127.0.0.1:9200`), `ELASTICSEARCH_MESSAGE_INDEX` (`analytics-messages-v1`) и необязательный `ELASTICSEARCH_API_KEY`. Локальный контейнер работает без авторизации.
+Подключение задают `ELASTICSEARCH_URL` (по умолчанию `http://127.0.0.1:9200`) и необязательный `ELASTICSEARCH_API_KEY`. Для ленты используется `ELASTICSEARCH_MESSAGE_INDEX` (`analytics-messages-v1`), для остальных проекций — `ELASTICSEARCH_ANALYTICS_PREFIX` (`analytics`). Локальный контейнер работает без авторизации.
 
-Порт `MessageFeedReader` доступен в области запроса Dishka. При первом получении `MessageProjectionWriter` через Dishka адаптер создаёт отсутствующий индекс. Перед запуском отдельного процесса чтения подготовьте индекс. Запись принимает полный снимок сообщения с версией агрегата. Изменения видны в поиске после обновления индекса.
+Ридеры доступны в `Scope.REQUEST` Dishka. Перед запуском чтения получите `AnalyticsProjectionWriter` в процессе записи, чтобы создать недостающие индексы. Данные попадают в поиск после refresh. Для [статистики](src/application/ports/readers/statistics/reader.py) нужны поддержка Point in Time и скрипты Painless. В запросах с голосовыми метриками укажите подтверждённое время `data_as_of`.
 
 ## Protobuf
 

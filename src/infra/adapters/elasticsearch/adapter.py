@@ -92,6 +92,12 @@ class ElasticsearchDocument:
     version: int | None = None
 
 
+@dataclass(slots=True)
+class ElasticsearchSnapshot:
+    id: str = field(repr=False)
+    indices: tuple[str, ...]
+
+
 @dataclass
 class ElasticsearchAdapter:
     _client: AsyncElasticsearch
@@ -222,6 +228,31 @@ class ElasticsearchAdapter:
                 raise
             return True
 
+    async def open_snapshot(
+        self,
+        indices: Sequence[ElasticsearchIndex],
+    ) -> ElasticsearchSnapshot:
+        names = tuple(index.name for index in indices)
+
+        if not names:
+            raise ElasticsearchException()
+
+        with _ElasticsearchOperation("open_snapshot", ",".join(names)):
+            result = await self._client.open_point_in_time(
+                index=names,
+                keep_alive="1m",
+                allow_partial_search_results=False,
+            )
+
+            return ElasticsearchSnapshot(
+                id=result["id"],
+                indices=names,
+            )
+
+    async def close_snapshot(self, snapshot: ElasticsearchSnapshot) -> None:
+        with _ElasticsearchOperation("close_snapshot", ",".join(snapshot.indices)):
+            await self._client.close_point_in_time(id=snapshot.id)
+
     async def search(
         self,
         index: ElasticsearchIndex,
@@ -231,10 +262,28 @@ class ElasticsearchAdapter:
         sort: Sequence[Mapping[str, Any]] | None = None,
         search_after: Sequence[Any] | None = None,
         aggregations: Mapping[str, Any] | None = None,
+        snapshot: ElasticsearchSnapshot | None = None,
     ) -> dict[str, Any]:
         with _ElasticsearchOperation("search", index.name):
+            pit = None
+
+            if snapshot is not None:
+                if index.name not in snapshot.indices:
+                    raise ElasticsearchException()
+
+                pit = {"id": snapshot.id, "keep_alive": "1m"}
+                query = {
+                    "bool": {
+                        "filter": [
+                            {"term": {"_index": index.name}},
+                            query,
+                        ],
+                    },
+                }
+
             response = await self._client.search(
-                index=index.name,
+                index=index.name if snapshot is None else None,
+                pit=pit,
                 allow_partial_search_results=False,
                 track_total_hits=False,
                 query=query,
@@ -245,6 +294,9 @@ class ElasticsearchAdapter:
             )
 
             body = response.body
+
+            if snapshot is not None:
+                snapshot.id = body.get("pit_id", snapshot.id)
 
             if body["timed_out"] or body.get("_shards", {}).get("failed"):
                 raise ElasticsearchException()

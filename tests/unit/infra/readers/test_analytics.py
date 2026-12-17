@@ -15,7 +15,15 @@ from src.application.ports.readers.exception import (
     InvalidAnalyticsDocumentException,
     InvalidAnalyticsQueryException,
 )
-from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
+from src.application.ports.readers.statistics.exception import StatisticsException
+from src.application.ports.readers.statistics.query import (
+    MemberStatisticsQuery,
+    StatisticsQuery,
+)
+from src.infra.adapters.elasticsearch.adapter import (
+    ElasticsearchAdapter,
+    ElasticsearchSnapshot,
+)
 from src.infra.adapters.elasticsearch.exception import (
     ElasticsearchException,
     ElasticsearchVersionConflictException,
@@ -24,7 +32,10 @@ from src.infra.adapters.log.constants import LogType
 from src.infra.convertors.analytics import AnalyticsDocumentConvertor
 from src.infra.projections.activity import ElasticsearchActivityTimelineProjectionWriter
 from src.infra.projections.indices import AnalyticsIndices
+from src.infra.projections.message import MessageIndex
 from src.infra.readers.activity import ElasticsearchActivityTimelineReader
+from src.infra.readers.statistics.aggregations import AnalyticsReports
+from src.infra.readers.statistics.summary import ElasticsearchStatisticsReader
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 END = START + timedelta(days=1)
@@ -55,6 +66,14 @@ def test_invalid_period_or_limit() -> None:
 
     with pytest.raises(InvalidAnalyticsQueryException):
         replace(query, end=END.replace(tzinfo=None))
+
+    with pytest.raises(InvalidAnalyticsQueryException):
+        StatisticsQuery(guild_discord_id="g", start=START, end=END, data_as_of=START)
+
+    with pytest.raises(InvalidAnalyticsQueryException):
+        MemberStatisticsQuery(
+            guild_discord_id="g", start=START, end=END, data_as_of=END, user_id=""
+        )
 
 
 async def test_reader_log_and_error_translation(
@@ -120,3 +139,21 @@ async def test_projection_retry_and_log(caplog: pytest.LogCaptureFixture) -> Non
     assert [row.levelno for row in caplog.records] == [logging.DEBUG] * 3 + [
         logging.ERROR
     ]
+
+
+async def test_report_closes_snapshot_after_failure() -> None:
+    adapter = AsyncMock(spec=ElasticsearchAdapter)
+    snapshot = ElasticsearchSnapshot(id="private-id", indices=("messages",))
+    adapter.open_snapshot.return_value = snapshot
+    adapter.search.side_effect = ElasticsearchException()
+    reader = ElasticsearchStatisticsReader(
+        AnalyticsReports(
+            adapter, AnalyticsIndices("analytics"), MessageIndex("messages")
+        ),
+    )
+    query = StatisticsQuery(guild_discord_id="g", start=START, end=END, data_as_of=END)
+
+    with pytest.raises(StatisticsException) as cause:
+        await reader.read(query)
+    assert isinstance(cause.value.__cause__, ElasticsearchException)
+    adapter.close_snapshot.assert_awaited_once_with(snapshot)
