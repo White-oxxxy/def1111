@@ -52,11 +52,12 @@ class SQLAlchemyOutboxAdapter(Outbox):
     _domain_event_message_convertor: DomainEventOutboxMessageConvertor
     _message_integration_event_convertor: OutboxMessageIntegrationEventConvertor
 
-    async def add(self, event: DomainEvent) -> None:
+    async def add(self, event: DomainEvent | BaseIntegrationEvent) -> None:
         with event_log_context(event, operation="outbox.add"):
-            message: OutboxMessage = self._domain_event_message_convertor.to_message(
-                event=event
-            )
+            if isinstance(event, DomainEvent):
+                message = self._domain_event_message_convertor.to_message(event=event)
+            else:
+                message = self._message_integration_event_convertor.to_message(event)
 
             message_orm: OutboxMessageModel = self._model_message_convertor.to_orm(
                 message=message
@@ -71,13 +72,15 @@ class SQLAlchemyOutboxAdapter(Outbox):
                 logger.exception(
                     msg="Outbox: integrity error while adding message!",
                     extra={
-                        "event_id": event.id,
+                        "event_id": message.event_id,
                         "error_type": type(err).__name__,
                         "log_type": LogType.DEV,
                     },
                 )
 
-                raise OutboxMessageAlreadyExistException(event_id=event.id) from err
+                raise OutboxMessageAlreadyExistException(
+                    event_id=message.event_id
+                ) from err
 
     async def get_next_pending(self) -> BaseIntegrationEvent | None:
         with LogContext(operation="outbox.get_next_pending"):

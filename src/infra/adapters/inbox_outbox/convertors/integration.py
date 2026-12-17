@@ -73,14 +73,16 @@ class IntegrationEventMessageConvertor:
     def __init__(self, event_type_map: IntegrationEventTypeMap) -> None:
         self._event_type_map = event_type_map
 
-    def validate(self, event: BaseIntegrationEvent) -> None:
+    def validate(self, event: BaseIntegrationEvent, *, outgoing: bool = False) -> None:
         event_class = self._event_type_map.get(
             source_context=event.source_context,
             event_type=event.event_type,
             event_version=event.event_version,
         )
 
-        if event_class is not type(event):
+        if event_class is not type(event) or (
+            outgoing and not self._event_type_map.can_publish(event_class)
+        ):
             raise IntegrationEventNotRegisteredException(event_name=event.event_type)
 
     @staticmethod

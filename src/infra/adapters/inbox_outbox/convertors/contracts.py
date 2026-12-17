@@ -1,4 +1,4 @@
-from collections.abc import ItemsView
+from collections.abc import ItemsView, ValuesView
 from dataclasses import fields
 from typing import override
 
@@ -17,6 +17,7 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
 )
 from src.infra.adapters.message_broker.integration_events import (
     core,
+    media,
 )
 from src.infra.adapters.message_broker.integration_events import (
     message as message_events,
@@ -40,6 +41,7 @@ class IntegrationEventTypeMap:
         self._map: dict[tuple[str, str, int], type[BaseIntegrationEvent]] = {}
         self._owners: dict[tuple[str, str], type[DomainEvent] | None] = {}
         self._by_domain: dict[type[DomainEvent], type[BaseIntegrationEvent]] = {}
+        self._outgoing: set[type[BaseIntegrationEvent]] = set()
 
     @staticmethod
     def _key(event_class: type[BaseIntegrationEvent]) -> tuple[str, str, int]:
@@ -67,18 +69,29 @@ class IntegrationEventTypeMap:
         domain_event_class: type[DomainEvent],
         event_class: type[BaseIntegrationEvent],
     ) -> None:
-        self._register(event_class, domain_event_class)
+        self._register(event_class, domain_event_class, outgoing=True)
 
     def register_incoming(
         self,
         event_class: type[BaseIntegrationEvent],
     ) -> None:
-        self._register(event_class, None)
+        self._register(event_class, None, outgoing=False)
+
+    def register_outgoing(
+        self,
+        event_class: type[BaseIntegrationEvent],
+    ) -> None:
+        self._register(event_class, None, outgoing=True)
+
+    def can_publish(self, event_class: type[BaseIntegrationEvent]) -> bool:
+        return event_class in self._outgoing
 
     def _register(
         self,
         event_class: type[BaseIntegrationEvent],
         domain_event_class: type[DomainEvent] | None,
+        *,
+        outgoing: bool,
     ) -> None:
         key = self._key(event_class)
         source_context, event_type, event_version = key
@@ -94,6 +107,7 @@ class IntegrationEventTypeMap:
             self._owners.get(family, domain_event_class) is not domain_event_class
             or (active is not None and active[:2] != family)
             or self._map.get(key, event_class) is not event_class
+            or (key in self._map and self.can_publish(event_class) != outgoing)
         ):
             raise IntegrationEventAlreadyRegisteredException(
                 event_name=f"{source_context}.{event_type} v{event_version}",
@@ -101,6 +115,8 @@ class IntegrationEventTypeMap:
 
         self._owners[family] = domain_event_class
         self._map[key] = event_class
+        if outgoing:
+            self._outgoing.add(event_class)
 
         if domain_event_class is not None and (
             active is None or event_version > active[2]
@@ -138,6 +154,9 @@ class IntegrationEventTypeMap:
     def items(self) -> ItemsView[type[DomainEvent], type[BaseIntegrationEvent]]:
         return self._by_domain.items()
 
+    def values(self) -> ValuesView[type[BaseIntegrationEvent]]:
+        return self._map.values()
+
     def __contains__(self, item: tuple[str, str, int]) -> bool:
         return item in self._map
 
@@ -151,6 +170,8 @@ class IntegrationEventTypeMap:
 
 def create_integration_event_type_map() -> IntegrationEventTypeMap:
     contracts = IntegrationEventTypeMap()
+    contracts.register_incoming(media.MediaStagedIntegrationEvent)
+    contracts.register_outgoing(media.MediaStoredIntegrationEvent)
 
     contracts.register(
         event.EventDeletedEvent,

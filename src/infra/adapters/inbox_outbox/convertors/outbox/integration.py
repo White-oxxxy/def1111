@@ -43,7 +43,7 @@ class OutboxMessageIntegrationEventConvertor:
         self._convertor = convertor
 
     def to_message(self, event: BaseIntegrationEvent) -> OutboxMessage:
-        self._convertor.validate(event)
+        self._convertor.validate(event, outgoing=True)
 
         message: OutboxMessage = (
             OutboxMessageIntegrationEventConvertor._convert_to_message(event)

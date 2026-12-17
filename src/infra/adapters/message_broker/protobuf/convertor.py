@@ -62,8 +62,9 @@ class ProtobufEventConvertor:
             always_print_fields_with_no_presence=True,
         )
 
-        if "aggregate_version" in data:
-            data["aggregate_version"] = int(data["aggregate_version"])
+        for field in ("aggregate_version", "size_bytes"):
+            if field in data:
+                data[field] = int(data[field])
 
         content = data.get("content")
 

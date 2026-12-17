@@ -2,6 +2,7 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from google.protobuf.descriptor_pb2 import FileDescriptorSet
@@ -25,9 +26,16 @@ from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
 from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
     OutboxMessageIntegrationEventConvertor,
 )
+from src.infra.adapters.inbox_outbox.exception.integration import (
+    IntegrationEventNotRegisteredException,
+)
 from src.infra.adapters.message_broker.exception import EventDeserializationException
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.media import (
+    MediaStagedIntegrationEvent,
+    MediaStoredIntegrationEvent,
 )
 from src.infra.adapters.message_broker.integration_events.message import (
     MessageContent,
@@ -96,11 +104,49 @@ def test_all_protobuf_events_are_registered() -> None:
         if message.name.endswith("IntegrationEvent")
     }
     registered = {
-        contract.__name__ for _, contract in create_integration_event_type_map().items()
+        contract.__name__ for contract in create_integration_event_type_map().values()
     }
 
-    assert len(declared) == 22
+    assert len(declared) == 24
     assert registered == declared
+
+
+async def test_media_transfer_contracts(
+    codec: SchemaRegistryCodec,
+    incoming: IntegrationEventInboxMessageConvertor,
+    reader: OutboxMessageIntegrationEventConvertor,
+) -> None:
+    capture_id = uuid4()
+    staged = MediaStagedIntegrationEvent(
+        aggregate_id=str(capture_id),
+        capture_id=capture_id,
+        observation_id=uuid4(),
+        guild_id="11",
+        message_id="22",
+        media_id="33",
+        source="attachment",
+        size_bytes=2**40,
+        checksum="f" * 64,
+        content_type="image/gif",
+    )
+    stored = MediaStoredIntegrationEvent(
+        aggregate_id=staged.aggregate_id,
+        capture_id=capture_id,
+        guild_id=staged.guild_id,
+        message_id=staged.message_id,
+        media_id=staged.media_id,
+        source=staged.source,
+        size_bytes=staged.size_bytes,
+        checksum=staged.checksum,
+    )
+    for event in (staged, stored):
+        data = await codec.encode("media", event)
+        assert await codec.decode("media", data, type(event)) == event
+
+    assert incoming.to_event(incoming.to_message(staged)) == staged
+    assert reader.to_event(reader.to_message(stored)) == stored
+    with pytest.raises(IntegrationEventNotRegisteredException):
+        reader.to_message(staged)
 
 
 def test_compiled_protobuf_contracts_are_current(tmp_path: Path) -> None:
