@@ -17,7 +17,7 @@ from src.presentation.http.middlewares.logging import (
 async def test_http_request_has_local_id_and_inherits_trace() -> None:
     trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
     traceparent = f"00-{trace_id}-00f067aa0ba902b7-01".encode()
-    request_ids = set()
+    request_ids: set[str] = set()
 
     async def app(scope: Scope, receive: Receive, send: Send) -> None:
         state = scope["state"]

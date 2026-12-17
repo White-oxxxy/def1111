@@ -1,5 +1,5 @@
 from datetime import timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,7 +33,7 @@ async def test_requeued_file_is_available_to_next_worker(session: AsyncSession) 
     async with session.begin():
         assert await files.reserve(upload) == MediaReservation.CREATED
 
-    tokens = set()
+    tokens: set[UUID] = set()
     for _ in range(10):
         async with session.begin():
             lease = await files.claim(timedelta(minutes=1))

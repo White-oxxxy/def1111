@@ -60,7 +60,7 @@ async def test_event_and_session_contexts_end_at_their_boundaries(
         aggregate_version=AggregateVersion.initial(),
         deleted_event_id=uuid7_native(),
     )
-    calls = []
+    calls: list[dict[str, object]] = []
 
     async def capture() -> None:
         calls.append(get_contextvars())

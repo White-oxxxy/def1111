@@ -72,7 +72,7 @@ async def test_outbox_preserves_event_context_on_retry_and_restores_outer_contex
     outbox.get_next_pending.return_value = event
     broker = AsyncMock(spec=MessageBroker)
     error = MessagePublishException(message_id=uuid7_native(), topic="events")
-    calls = []
+    calls: list[dict[str, object]] = []
 
     async def publish(**kwargs: object) -> None:
         calls.append(get_contextvars())
