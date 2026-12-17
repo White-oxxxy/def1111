@@ -36,6 +36,9 @@ from src.application.command.voice.interrupt_voice_observation.handler import (
 from src.application.command.voice.observe_voice_state.handler import (
     ObserveVoiceStateCommandHandler,
 )
+from src.application.command.voice.reconcile_voice_state.handler import (
+    ReconcileVoiceStateCommandHandler,
+)
 
 
 class CommandsProvider(Provider):
@@ -85,5 +88,9 @@ class CommandsProvider(Provider):
     )
     interrupt_voice_observation = provide(
         InterruptVoiceObservationCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    reconcile_voice_state = provide(
+        ReconcileVoiceStateCommandHandler,
         scope=Scope.REQUEST,
     )

@@ -22,6 +22,18 @@ from src.application.command.reaction.observe_reaction_added.exception import (
 from src.application.command.reaction.record_reaction_snapshot.command import (
     RecordReactionSnapshotCommand,
 )
+from src.application.command.voice.observe_voice_state.command import (
+    ObserveVoiceStateCommand,
+)
+from src.application.command.voice.observe_voice_state.exception import (
+    ObserveVoiceStateCommandHandlerException,
+)
+from src.application.command.voice.reconcile_voice_state.command import (
+    ReconcileVoiceStateCommand,
+)
+from src.application.command.voice.reconcile_voice_state.exception import (
+    ReconcileVoiceStateCommandHandlerException,
+)
 from src.domain.event.reaction import ReactionAddedDomainEvent
 from tests.factories.events import make_event
 
@@ -75,3 +87,23 @@ def test_empty_snapshot_is_explicit() -> None:
         reactions=frozenset(),
     )
     assert command.reactions == frozenset()
+
+
+def test_connected_voice_requires_flags() -> None:
+    with pytest.raises(ObserveVoiceStateCommandHandlerException):
+        ObserveVoiceStateCommand(
+            observation_id=uuid4(),
+            guild_id="1",
+            user_id="2",
+            channel_id="3",
+            observed_at=datetime.now(UTC),
+        )
+
+    with pytest.raises(ReconcileVoiceStateCommandHandlerException):
+        ReconcileVoiceStateCommand(
+            observation_id=uuid4(),
+            guild_id="1",
+            user_id="2",
+            channel_id="3",
+            observed_at=datetime.now(UTC),
+        )
