@@ -1,9 +1,15 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import StrEnum
+from uuid import UUID
 
 from src.domain.event.base import DomainEvent
+from src.domain.event_store.exception import (
+    EventNotRegisteredException,
+    InvalidStreamKeyException,
+)
 from src.domain.values.aggregate import AggregateVersion
 from src.domain.values.entity import EntityIdValue
-from src.infra.adapters.event_store.exception import EventNotRegisteredException
 
 
 class DomainEventTypeMap:
@@ -14,7 +20,7 @@ class DomainEventTypeMap:
         self,
         event_name: str,
         version: int,
-        event_class: type[DomainEvent]
+        event_class: type[DomainEvent],
     ) -> None:
         key: tuple[str, int] = (event_name, version)
 
@@ -38,32 +44,67 @@ class DomainEventTypeMap:
     def __contains__(
         self,
         item: tuple[str, int],
-    ):
-            return item in self._map
+    ) -> bool:
+        return item in self._map
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"EventTypeMap({self._map})"
+
+
+class AggregateType(StrEnum):
+    MESSAGE = "Message"
+    REACTIONS = "MessageReactions"
+    VOICE = "MemberVoicePresence"
+    STAGE = "StageInstance"
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
+class StreamKey:
+    aggregate_type: AggregateType
+    guild_id: str
+    entity_id: str
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.aggregate_type, AggregateType)
+            or not isinstance(self.guild_id, str)
+            or not self.guild_id
+            or not isinstance(self.entity_id, str)
+            or not self.entity_id
+        ):
+            raise InvalidStreamKeyException()
 
 
 class EventStore(ABC):
     @abstractmethod
+    async def find_stream(self, key: StreamKey) -> EntityIdValue | None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    async def get_or_create_stream(self, key: StreamKey) -> EntityIdValue:
+        raise NotImplementedError()
+
+    @abstractmethod
     async def save(
         self,
         events: list[DomainEvent],
+        *,
+        expected_version: AggregateVersion,
+        observation_id: UUID | None = None,
     ) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    async def load(
-        self,
-        aggregate_id: EntityIdValue,
-        event_map: DomainEventTypeMap,
-    ) -> list[DomainEvent]:
-        raise NotADirectoryError()
+    async def load(self, aggregate_id: EntityIdValue) -> list[DomainEvent]:
+        raise NotImplementedError()
 
     @abstractmethod
     async def get_current_agg_version(
         self,
         aggregate_id: EntityIdValue,
     ) -> AggregateVersion:
-        raise NotADirectoryError()
+        raise NotImplementedError()

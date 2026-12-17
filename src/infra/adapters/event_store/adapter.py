@@ -1,0 +1,250 @@
+import logging
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.domain.event.activity import ActivityDomainEvent
+from src.domain.event.base import DomainEvent
+from src.domain.event_store.base import EventStore, StreamKey
+from src.domain.event_store.exception import (
+    CorruptedStreamException,
+    InvalidEventBatchException,
+    OptimisticLockException,
+    StreamNotFoundException,
+)
+from src.domain.uuid7 import uuid7_native
+from src.domain.values.aggregate import AggregateVersion
+from src.domain.values.entity import EntityIdValue
+from src.infra.adapters.event_store.exception import EventStoreIntegrityException
+from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.context import LogContext
+from src.infra.db.convertors.domain_event import DomainEventModelConvertor
+from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
+from src.infra.db.models.event_store import AggregateStreamModel, DomainEventModel
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class SQLAlchemyEventStoreAdapter(EventStore):
+    _session: AsyncSession
+    _streams: AggregateStreamModelConvertor
+    _events: DomainEventModelConvertor
+
+    async def find_stream(self, key: StreamKey) -> EntityIdValue | None:
+        statement = select(AggregateStreamModel.aggregate_id).where(
+            AggregateStreamModel.aggregate_type == key.aggregate_type.value,
+            AggregateStreamModel.stream_key == self._streams.encode_key(key),
+        )
+        aggregate_id = await self._session.scalar(statement)
+
+        return EntityIdValue(aggregate_id) if aggregate_id is not None else None
+
+    async def get_or_create_stream(self, key: StreamKey) -> EntityIdValue:
+        with LogContext(
+            operation="event_store.get_or_create_stream",
+            aggregate_type=key.aggregate_type.value,
+            guild_id=key.guild_id,
+        ):
+            statement = (
+                insert(AggregateStreamModel)
+                .values(
+                    aggregate_id=uuid7_native(),
+                    aggregate_type=key.aggregate_type.value,
+                    stream_key=self._streams.encode_key(key),
+                    current_version=0,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=[
+                        AggregateStreamModel.aggregate_type,
+                        AggregateStreamModel.stream_key,
+                    ],
+                )
+                .returning(AggregateStreamModel.aggregate_id)
+            )
+            aggregate_id = await self._session.scalar(statement)
+
+            if aggregate_id is None:
+                existing = await self.find_stream(key)
+                if existing is None:
+                    raise OptimisticLockException()
+
+                return existing
+
+            logger.debug(
+                msg="Event store: created aggregate stream",
+                extra={
+                    "aggregate_id": aggregate_id,
+                    "log_type": LogType.DEV,
+                },
+            )
+
+            return EntityIdValue(aggregate_id)
+
+    async def get_current_agg_version(
+        self,
+        aggregate_id: EntityIdValue,
+    ) -> AggregateVersion:
+        statement = select(AggregateStreamModel.current_version).where(
+            AggregateStreamModel.aggregate_id == aggregate_id.value,
+        )
+        version = await self._session.scalar(statement)
+
+        if version is None:
+            raise StreamNotFoundException()
+
+        return AggregateVersion(version)
+
+    async def load(self, aggregate_id: EntityIdValue) -> list[DomainEvent]:
+        with LogContext(
+            operation="event_store.load",
+            aggregate_id=aggregate_id.value,
+        ):
+            statement = (
+                select(
+                    AggregateStreamModel.current_version,
+                    AggregateStreamModel.aggregate_type,
+                    AggregateStreamModel.stream_key,
+                    DomainEventModel,
+                )
+                .outerjoin(DomainEventModel)
+                .where(AggregateStreamModel.aggregate_id == aggregate_id.value)
+                .order_by(DomainEventModel.aggregate_version)
+            )
+            rows = (await self._session.execute(statement)).all()
+
+            if not rows:
+                raise StreamNotFoundException()
+
+            version, aggregate_type, stream_key, _ = rows[0]
+            events: list[DomainEvent] = []
+
+            for _, _, _, row in rows:
+                if row is None:
+                    continue
+
+                if row.aggregate_version != len(events) + 1:
+                    raise CorruptedStreamException()
+
+                event = self._events.from_orm(row)
+                if not isinstance(event, ActivityDomainEvent):
+                    raise CorruptedStreamException()
+
+                key = self._streams.key_from_event(event)
+                if (
+                    key.aggregate_type != aggregate_type
+                    or self._streams.encode_key(key) != stream_key
+                ):
+                    raise CorruptedStreamException()
+
+                events.append(event)
+
+            if len(events) != version:
+                raise CorruptedStreamException()
+
+            logger.debug(
+                msg="Event store: loaded aggregate history",
+                extra={
+                    "aggregate_version": version,
+                    "aggregate_type": aggregate_type,
+                    "log_type": LogType.DEV,
+                },
+            )
+
+            return events
+
+    async def save(
+        self,
+        events: list[DomainEvent],
+        *,
+        expected_version: AggregateVersion,
+        observation_id: UUID | None = None,
+    ) -> None:
+        if not events:
+            return
+
+        first = events[0]
+        if not isinstance(first, ActivityDomainEvent):
+            raise InvalidEventBatchException()
+
+        key = self._streams.key_from_event(first)
+        aggregate_id = first.aggregate_id.value
+        version = expected_version.value
+
+        with LogContext(
+            operation="event_store.save",
+            aggregate_id=aggregate_id,
+            aggregate_type=key.aggregate_type.value,
+            observation_id=observation_id,
+        ):
+            models = []
+            for offset, event in enumerate(events, start=1):
+                if (
+                    not isinstance(event, ActivityDomainEvent)
+                    or event.aggregate_id != first.aggregate_id
+                    or event.aggregate_version.value != version + offset
+                    or self._streams.key_from_event(event) != key
+                ):
+                    raise InvalidEventBatchException()
+
+                models.append(
+                    self._events.to_orm(event, observation_id=observation_id)
+                )
+
+            statement = (
+                update(AggregateStreamModel)
+                .where(
+                    AggregateStreamModel.aggregate_id == aggregate_id,
+                    AggregateStreamModel.aggregate_type == key.aggregate_type.value,
+                    AggregateStreamModel.stream_key == self._streams.encode_key(key),
+                    AggregateStreamModel.current_version == version,
+                )
+                .values(current_version=version + len(models))
+                .returning(AggregateStreamModel.current_version)
+            )
+            new_version = await self._session.scalar(statement)
+
+            if new_version is None:
+                current = await self.get_current_agg_version(first.aggregate_id)
+                if current == expected_version:
+                    raise InvalidEventBatchException()
+
+                logger.debug(
+                    msg="Event store: aggregate version conflict",
+                    extra={
+                        "expected_version": version,
+                        "aggregate_version": current.value,
+                        "log_type": LogType.DEV,
+                    },
+                )
+
+                raise OptimisticLockException()
+
+            try:
+                self._session.add_all(models)
+                await self._session.flush()
+
+            except IntegrityError as err:
+                logger.error(
+                    msg="Event store: failed to append domain events",
+                    extra={
+                        "error_type": type(err).__name__,
+                        "event_count": len(models),
+                        "log_type": LogType.DEV,
+                    },
+                )
+
+                raise EventStoreIntegrityException() from err
+
+            logger.debug(
+                msg="Event store: appended domain events",
+                extra={
+                    "aggregate_version": new_version,
+                    "event_count": len(models),
+                    "log_type": LogType.DEV,
+                },
+            )

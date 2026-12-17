@@ -1,7 +1,4 @@
-from abc import (
-    ABC,
-    abstractmethod,
-)
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from src.infra.adapters.exception import InfraAdaptersException
@@ -29,12 +26,7 @@ class EventStoreImplException(
     slots=True,
     eq=False,
 )
-class EventNotRegisteredException(EventStoreImplException):
-    event_name: str
-    version: int
-
+class EventStoreIntegrityException(EventStoreImplException):
     @property
     def message(self) -> str:
-        message = f"Событие '{self.event_name}' с версией {self.version} не зарегистрировано."
-        
-        return message
+        return "Cannot append events due to a database integrity constraint"

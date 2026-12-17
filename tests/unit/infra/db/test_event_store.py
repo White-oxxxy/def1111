@@ -16,8 +16,8 @@ from src.domain.event.message import MessageCreatedDomainEvent
 from src.domain.event.reaction import ReactionAddedDomainEvent
 from src.domain.event.stage import StageInstanceStartedDomainEvent
 from src.domain.event.voice import VoiceChannelJoinedDomainEvent
+from src.domain.event_store.exception import EventNotRegisteredException
 from src.domain.values.aggregate import AggregateVersion
-from src.infra.adapters.event_store.exception import EventNotRegisteredException
 from src.infra.convertors.activity import ActivityEventConvertor
 from src.infra.db.convertors.contracts import (
     ACTIVITY_EVENTS,
