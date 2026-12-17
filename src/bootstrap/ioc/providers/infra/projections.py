@@ -2,6 +2,7 @@ import os
 
 from dishka import Provider, Scope, provide
 
+from src.application.ports.projection_offsets import ProjectionOffsets
 from src.application.ports.readers.activity_timeline.projection_writer import (
     ActivityTimelineProjectionWriter,
 )
@@ -21,6 +22,7 @@ from src.application.ports.readers.voice_activity.projection_writer import (
     VoiceActivityProjectionWriter,
 )
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
+from src.infra.adapters.projection_offsets.adapter import SQLAlchemyProjectionOffsets
 from src.infra.convertors.analytics import AnalyticsDocumentConvertor
 from src.infra.convertors.message import MessageDocumentConvertor
 from src.infra.projections.activity import ElasticsearchActivityTimelineProjectionWriter
@@ -39,6 +41,11 @@ from src.infra.projections.voice import ElasticsearchVoiceActivityProjectionWrit
 
 class ProjectionsProvider(Provider):
     analytics_handler = provide(AnalyticsProjectionHandler, scope=Scope.REQUEST)
+    offsets = provide(
+        SQLAlchemyProjectionOffsets,
+        provides=ProjectionOffsets,
+        scope=Scope.REQUEST,
+    )
 
     @provide(scope=Scope.APP)
     def message_index(self) -> MessageIndex:
