@@ -13,6 +13,14 @@ from src.application.command.message.observe_messages_bulk_deleted.command impor
 from src.application.command.message.observe_messages_bulk_deleted.exception import (
     ObserveMessagesBulkDeletedCommandHandlerException,
 )
+from src.application.command.reaction.observe_reaction_added.command import (
+    ObserveReactionAddedCommand,
+)
+from src.application.command.reaction.observe_reaction_added.exception import (
+    ObserveReactionAddedCommandHandlerException,
+)
+from src.domain.event.reaction import ReactionAddedDomainEvent
+from tests.factories.events import make_event
 
 
 def test_import_rejects_edit_before_send() -> None:
@@ -38,4 +46,17 @@ def test_bulk_deletion_requires_message_ids(ids: tuple[str, ...]) -> None:
             channel_id="2",
             message_ids=ids,
             observed_at=datetime.now(UTC),
+        )
+
+
+def test_reaction_rejects_blank_author() -> None:
+    with pytest.raises(ObserveReactionAddedCommandHandlerException):
+        ObserveReactionAddedCommand(
+            observation_id=uuid4(),
+            guild_id="1",
+            channel_id="2",
+            message_id="3",
+            observed_at=datetime.now(UTC),
+            reaction=make_event(ReactionAddedDomainEvent).reaction,
+            message_author_id=" ",
         )
