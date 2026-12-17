@@ -6,6 +6,7 @@ from src.application.ports.transactional_manager import TransactionalManager
 from src.infra.adapters.inbox_outbox.message import MessageStatus
 from src.infra.adapters.inbox_outbox.ports.outbox import Outbox
 from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.events import event_log_context
 from src.infra.adapters.message_broker.exception import (
     EventSerializationException,
     SchemaCompatibilityException,
@@ -35,28 +36,32 @@ class OutboxProcessor:
 
             topic, key = self._route(event)
 
-            try:
-                await self._broker.publish_message(
-                    key=key,
-                    queue_name=topic,
-                    p_message=Message(body=event),
-                )
+            with event_log_context(event, topic=topic):
+                try:
+                    await self._broker.publish_message(
+                        key=key,
+                        queue_name=topic,
+                        p_message=Message(body=event),
+                    )
 
-            except (EventSerializationException, SchemaCompatibilityException) as err:
-                logger.error(
-                    msg="Outbox processor: event rejected",
-                    extra={
-                        "event_id": event.event_id,
-                        "topic": topic,
-                        "error": type(err).__name__,
-                        "log_type": LogType.DEV,
-                    },
-                )
+                except (
+                    EventSerializationException,
+                    SchemaCompatibilityException,
+                ) as err:
+                    logger.error(
+                        msg="Outbox processor: event rejected",
+                        extra={
+                            "event_id": event.event_id,
+                            "topic": topic,
+                            "error_type": type(err).__name__,
+                            "log_type": LogType.DEV,
+                        },
+                    )
 
-                await self._outbox.mark_as_failed(event_id=event.event_id)
+                    await self._outbox.mark_as_failed(event_id=event.event_id)
 
-                return MessageStatus.FAILED
+                    return MessageStatus.FAILED
 
-            await self._outbox.mark_as_published(event_id=event.event_id)
+                await self._outbox.mark_as_published(event_id=event.event_id)
 
         return MessageStatus.PUBLISHED

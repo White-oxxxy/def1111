@@ -11,6 +11,7 @@ from types_aiobotocore_s3.client import S3Client
 from src.application.ports.media_storage.exception import MediaNotFoundException
 from src.application.ports.media_storage.port import MediaFile, MediaStorage
 from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.context import LogContext
 from src.infra.adapters.s3.exception import InvalidS3UrlLifetimeException, S3Exception
 from src.infra.adapters.s3.settings import S3Settings
 
@@ -30,30 +31,34 @@ class S3MediaStorageAdapter(MediaStorage):
             "log_type": LogType.DEV,
         }
 
-        try:
-            yield
+        with LogContext(operation=operation):
+            try:
+                yield
 
-        except (ClientError, BotoCoreError, HttpClientError, OSError) as err:
-            code = type(err).__name__
+            except (ClientError, BotoCoreError, HttpClientError, OSError) as err:
+                code = type(err).__name__
 
-            if isinstance(err, ClientError):
-                code = err.response.get("Error", {}).get("Code", code)
+                if isinstance(err, ClientError):
+                    code = err.response.get("Error", {}).get("Code", code)
 
-            logger.error(
-                msg="S3: media operation failed",
-                extra={**extra, "error": code},
-            )
+                logger.error(
+                    msg="S3: media operation failed",
+                    extra={
+                        **extra,
+                        "error_code": code,
+                    },
+                )
 
-            if operation == "download" and code == "NoSuchKey":
-                raise MediaNotFoundException() from err
+                if operation == "download" and code == "NoSuchKey":
+                    raise MediaNotFoundException() from err
 
-            raise S3Exception() from err
+                raise S3Exception() from err
 
-        else:
-            logger.debug(
-                msg="S3: media operation completed",
-                extra=extra,
-            )
+            else:
+                logger.debug(
+                    msg="S3: media operation completed",
+                    extra=extra,
+                )
 
     @override
     async def upload(

@@ -5,6 +5,8 @@ from typing import override
 from faststream.confluent import KafkaBroker
 
 from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.context import LogContext
+from src.infra.adapters.log.events import event_log_context
 from src.infra.adapters.message_broker.exception import (
     IncorrectMessageBodyException,
     MessagePublishException,
@@ -33,57 +35,73 @@ class FastStreamKafkaAdapter(MessageBroker):
     ) -> None:
         body = p_message.body
 
-        if isinstance(body, BaseIntegrationEvent) and self.schema_registry is not None:
-            body = await self.schema_registry.encode(
-                topic=queue_name,
-                event=body,
-            )
+        fields = {
+            "message_id": p_message.id,
+            "topic": queue_name,
+            "partition": p_message.partition,
+            "operation": "kafka.publish",
+        }
+        context = (
+            event_log_context(body, **fields)
+            if isinstance(body, BaseIntegrationEvent)
+            else LogContext(**fields)
+        )
 
-        elif not isinstance(body, bytes):
-            logger.warning(
-                msg="Confluent broker: unsupported message body!",
-                extra={
-                    "message_id": p_message.id,
-                    "topic": queue_name,
-                    "log_type": LogType.DEV,
-                },
-            )
+        with context:
+            if (
+                isinstance(body, BaseIntegrationEvent)
+                and self.schema_registry is not None
+            ):
+                body = await self.schema_registry.encode(
+                    topic=queue_name,
+                    event=body,
+                )
 
-            raise IncorrectMessageBodyException()
+            elif not isinstance(body, bytes):
+                logger.warning(
+                    msg="Confluent broker: unsupported message body!",
+                    extra={
+                        "message_id": p_message.id,
+                        "topic": queue_name,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-        try:
-            _ = await self.broker.publish(
-                body,
-                topic=queue_name,
-                key=key.encode("utf-8") if key is not None else None,
-                partition=p_message.partition,
-                timestamp_ms=p_message.timestamp_ms,
-                headers=p_message.headers,
-                no_confirm=False,
-            )
+                raise IncorrectMessageBodyException()
 
-        except Exception as err:
-            logger.exception(
-                msg="Confluent broker: failed to publish message",
-                extra={
-                    "message_id": p_message.id,
-                    "topic": queue_name,
-                    "error": str(err),
-                    "log_type": LogType.DEV,
-                },
-            )
+            try:
+                _ = await self.broker.publish(
+                    body,
+                    topic=queue_name,
+                    key=key.encode("utf-8") if key is not None else None,
+                    partition=p_message.partition,
+                    timestamp_ms=p_message.timestamp_ms,
+                    headers=p_message.headers,
+                    no_confirm=False,
+                )
 
-            raise MessagePublishException(
-                message_id=p_message.id,
-                topic=queue_name,
-            ) from err
+            except Exception as err:
+                logger.exception(
+                    msg="Confluent broker: failed to publish message",
+                    extra={
+                        "message_id": p_message.id,
+                        "topic": queue_name,
+                        "error": str(err),
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-        else:
-            logger.info(
-                msg="Confluent broker: Message published!",
-                extra={
-                    "message_id": p_message.id,
-                    "topic": queue_name,
-                    "log_type": LogType.DEV,
-                },
-            )
+                raise MessagePublishException(
+                    message_id=p_message.id,
+                    topic=queue_name,
+                ) from err
+
+            else:
+                logger.info(
+                    msg="Confluent broker: Message published!",
+                    extra={
+                        "message_id": p_message.id,
+                        "topic": queue_name,
+                        "log_type": LogType.DEV,
+                    },
+                )

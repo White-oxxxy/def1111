@@ -5,11 +5,15 @@ from typing import override
 
 from src.application.ports.readers.message_feed.exception import MessageFeedException
 from src.application.ports.readers.message_feed.query import MessageFeedQuery
-from src.application.ports.readers.message_feed.read_model import MessageCursor, MessagePage
+from src.application.ports.readers.message_feed.read_model import (
+    MessageCursor,
+    MessagePage,
+)
 from src.application.ports.readers.message_feed.reader import MessageFeedReader
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.adapters.elasticsearch.exception import ElasticsearchException
 from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.context import LogContext
 from src.infra.convertors.message import MessageDocumentConvertor
 from src.infra.projections.message import MessageIndex
 
@@ -25,88 +29,98 @@ class ElasticsearchMessageFeedReader(MessageFeedReader):
     @override
     async def read(self, query: MessageFeedQuery) -> MessagePage:
         after = query.after
-        extra = {
+        fields = {
             "index": self._index.name,
             "guild_discord_id": query.guild_discord_id,
             "channel_discord_id": query.channel_discord_id,
+        }
+        extra = {
+            **fields,
             "limit": query.limit,
             "log_type": LogType.DEV,
         }
 
-        try:
-            response = await self._adapter.search(
-                self._index,
-                query={
-                    "bool": {
-                        "filter": [
-                            {"term": {"guild_discord_id": query.guild_discord_id}},
-                            {"term": {"channel_discord_id": query.channel_discord_id}},
-                            {
-                                "range": {
-                                    "sent_at": {
-                                        "gte": query.start.astimezone(UTC).isoformat(),
-                                        "lt": query.end.astimezone(UTC).isoformat(),
+        with LogContext(operation="message_feed.read", **fields):
+            try:
+                response = await self._adapter.search(
+                    self._index,
+                    query={
+                        "bool": {
+                            "filter": [
+                                {"term": {"guild_discord_id": query.guild_discord_id}},
+                                {
+                                    "term": {
+                                        "channel_discord_id": query.channel_discord_id
                                     }
-                                }
-                            },
-                        ]
-                    }
-                },
-                sort=[{"sent_at": "desc"}, {"message_discord_id": "desc"}],
-                search_after=[after.sent_at_ns, after.message_discord_id]
-                if after
-                else None,
-                size=query.limit + 1,
-            )
+                                },
+                                {
+                                    "range": {
+                                        "sent_at": {
+                                            "gte": query.start.astimezone(
+                                                UTC
+                                            ).isoformat(),
+                                            "lt": query.end.astimezone(UTC).isoformat(),
+                                        }
+                                    }
+                                },
+                            ]
+                        }
+                    },
+                    sort=[{"sent_at": "desc"}, {"message_discord_id": "desc"}],
+                    search_after=[after.sent_at_ns, after.message_discord_id]
+                    if after
+                    else None,
+                    size=query.limit + 1,
+                )
 
-        except ElasticsearchException as err:
-            logger.error(
-                msg="Message feed: failed to read page",
+            except ElasticsearchException as err:
+                logger.error(
+                    msg="Message feed: failed to read page",
+                    extra={
+                        **extra,
+                        "error_type": type(err).__name__,
+                    },
+                )
+
+                raise MessageFeedException() from err
+
+            hits = response["hits"]["hits"]
+            cursor = None
+
+            if len(hits) > query.limit:
+                timestamp, message_id = hits[query.limit - 1]["sort"]
+                cursor = MessageCursor(
+                    sent_at_ns=timestamp,
+                    message_discord_id=message_id,
+                )
+
+            try:
+                messages = tuple(
+                    self._convertor.from_document(hit["_source"])
+                    for hit in hits[: query.limit]
+                )
+
+            except MessageFeedException as err:
+                logger.error(
+                    msg="Message feed: failed to convert document",
+                    extra={
+                        **extra,
+                        "error_type": type(err).__name__,
+                    },
+                )
+
+                raise
+
+            logger.debug(
+                msg="Message feed: page read",
                 extra={
                     **extra,
-                    "error": type(err).__name__,
+                    "message_count": len(messages),
+                    "has_next_page": cursor is not None,
                 },
             )
 
-            raise MessageFeedException() from err
-
-        hits = response["hits"]["hits"]
-        cursor = None
-
-        if len(hits) > query.limit:
-            timestamp, message_id = hits[query.limit - 1]["sort"]
-            cursor = MessageCursor(
-                sent_at_ns=timestamp,
-                message_discord_id=message_id,
+            return MessagePage(
+                messages=messages,
+                next_cursor=cursor,
             )
-
-        try:
-            messages = tuple(
-                self._convertor.from_document(hit["_source"])
-                for hit in hits[: query.limit]
-            )
-
-        except MessageFeedException as err:
-            logger.error(
-                msg="Message feed: failed to convert document",
-                extra={
-                    **extra,
-                    "error": type(err).__name__,
-                },
-            )
-
-            raise
-
-        logger.debug(
-            msg="Message feed: page read",
-            extra={
-                **extra,
-                "message_count": len(messages),
-                "has_next_page": cursor is not None,
-            },
-        )
-
-        return MessagePage(
-            messages=messages,
-            next_cursor=cursor,
-        )

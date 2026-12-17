@@ -23,6 +23,8 @@ from google.protobuf.message import Message
 from httpx2 import TransportError
 
 from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.context import LogContext
+from src.infra.adapters.log.events import event_log_context
 from src.infra.adapters.message_broker.exception import (
     EventDeserializationException,
     EventSerializationException,
@@ -160,56 +162,61 @@ class SchemaRegistryCodec:
         topic: str,
         event: BaseIntegrationEvent,
     ) -> bytes:
-        try:
-            if type(
-                event.event_version
-            ) is not int or event.event_version != _contract_version(type(event)):
-                raise SerializationError("Unexpected contract version")
+        with event_log_context(
+            event,
+            operation="schema_registry.encode",
+            topic=topic,
+        ):
+            try:
+                if type(
+                    event.event_version
+                ) is not int or event.event_version != _contract_version(type(event)):
+                    raise SerializationError("Unexpected contract version")
 
-            message = ProtobufEventConvertor.to_message(event)
-            serializer = await self._get_serializer(type(message))
-            data = await serializer(
-                message, SerializationContext(topic, MessageField.VALUE)
-            )
+                message = ProtobufEventConvertor.to_message(event)
+                serializer = await self._get_serializer(type(message))
+                data = await serializer(
+                    message, SerializationContext(topic, MessageField.VALUE)
+                )
 
-            if data is None:
-                raise SerializationError("Expected an integration event")
+                if data is None:
+                    raise SerializationError("Expected an integration event")
 
-        except Exception as err:
-            error = _registry_exception(
-                err=err,
-                topic=topic,
-                event_name=type(event).__name__,
-                fallback=EventSerializationException,
-                registering=self.auto_register,
-            )
+            except Exception as err:
+                error = _registry_exception(
+                    err=err,
+                    topic=topic,
+                    event_name=type(event).__name__,
+                    fallback=EventSerializationException,
+                    registering=self.auto_register,
+                )
 
-            logger.error(
-                msg="Schema Registry: failed to encode event",
-                extra={
-                    "topic": topic,
-                    "event_id": event.event_id,
-                    "event_name": type(event).__name__,
-                    "error": type(error).__name__,
-                    "error_code": error.error_code,
-                    "log_type": LogType.DEV,
-                },
-            )
+                logger.error(
+                    msg="Schema Registry: failed to encode event",
+                    extra={
+                        "topic": topic,
+                        "event_id": event.event_id,
+                        "event_name": type(event).__name__,
+                        "error_type": type(error).__name__,
+                        "error_code": error.error_code,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-            raise error from err
+                raise error from err
 
-        else:
-            logger.debug(
-                msg="Schema Registry: event encoded",
-                extra={
-                    "topic": topic,
-                    "event_id": event.event_id,
-                    "event_name": type(event).__name__,
-                    "log_type": LogType.DEV,
-                },
-            )
+            else:
+                logger.debug(
+                    msg="Schema Registry: event encoded",
+                    extra={
+                        "topic": topic,
+                        "event_id": event.event_id,
+                        "event_name": type(event).__name__,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-            return data
+                return data
 
     async def decode[T: BaseIntegrationEvent](
         self,
@@ -217,59 +224,65 @@ class SchemaRegistryCodec:
         data: bytes,
         event_type: type[T],
     ) -> T:
-        try:
-            version = _contract_version(event_type)
-            message_type = ProtobufEventConvertor.message_type(event_type, version)
-            deserializer = await self._get_deserializer(message_type)
-            message = cast(
-                object,
-                await deserializer(
-                    data, SerializationContext(topic, MessageField.VALUE)
-                ),
-            )
+        with LogContext(
+            operation="schema_registry.decode",
+            topic=topic,
+            event_name=event_type.__name__,
+        ):
+            try:
+                version = _contract_version(event_type)
+                message_type = ProtobufEventConvertor.message_type(event_type, version)
+                deserializer = await self._get_deserializer(message_type)
+                message = cast(
+                    object,
+                    await deserializer(
+                        data, SerializationContext(topic, MessageField.VALUE)
+                    ),
+                )
 
-            if not isinstance(message, Message) or not all(
-                message.HasField(name) for name in _METADATA
-            ):
-                raise SerializationError("Missing Protobuf event metadata")
+                if not isinstance(message, Message) or not all(
+                    message.HasField(name) for name in _METADATA
+                ):
+                    raise SerializationError("Missing Protobuf event metadata")
 
-            payload = ProtobufEventConvertor.to_dict(message)
+                payload = ProtobufEventConvertor.to_dict(message)
 
-            if payload["event_version"] != version:
-                raise SerializationError("Unexpected contract version")
+                if payload["event_version"] != version:
+                    raise SerializationError("Unexpected contract version")
 
-            event: T = IntegrationEventConvertor.from_dict(payload, event_type)
+                event: T = IntegrationEventConvertor.from_dict(payload, event_type)
 
-        except Exception as err:
-            error = _registry_exception(
-                err=err,
-                topic=topic,
-                event_name=event_type.__name__,
-                fallback=EventDeserializationException,
-            )
+            except Exception as err:
+                error = _registry_exception(
+                    err=err,
+                    topic=topic,
+                    event_name=event_type.__name__,
+                    fallback=EventDeserializationException,
+                )
 
-            logger.error(
-                msg="Schema Registry: failed to decode event",
-                extra={
-                    "topic": topic,
-                    "event_name": event_type.__name__,
-                    "error": type(error).__name__,
-                    "error_code": error.error_code,
-                    "log_type": LogType.DEV,
-                },
-            )
+                logger.error(
+                    msg="Schema Registry: failed to decode event",
+                    extra={
+                        "topic": topic,
+                        "event_name": event_type.__name__,
+                        "error_type": type(error).__name__,
+                        "error_code": error.error_code,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-            raise error from err
+                raise error from err
 
-        else:
-            logger.debug(
-                msg="Schema Registry: event decoded",
-                extra={
-                    "topic": topic,
-                    "event_id": event.event_id,
-                    "event_name": event_type.__name__,
-                    "log_type": LogType.DEV,
-                },
-            )
+            else:
+                with event_log_context(event):
+                    logger.debug(
+                        msg="Schema Registry: event decoded",
+                        extra={
+                            "topic": topic,
+                            "event_id": event.event_id,
+                            "event_name": event_type.__name__,
+                            "log_type": LogType.DEV,
+                        },
+                    )
 
-            return event
+                return event

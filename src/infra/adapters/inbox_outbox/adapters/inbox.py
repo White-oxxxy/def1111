@@ -30,6 +30,8 @@ from src.infra.adapters.inbox_outbox.message import (
 )
 from src.infra.adapters.inbox_outbox.ports.inbox import Inbox
 from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.context import LogContext
+from src.infra.adapters.log.events import event_log_context
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
 )
@@ -46,70 +48,82 @@ class SQLAlchemyInboxAdapter(Inbox):
     _integration_event_message_convertor: IntegrationEventInboxMessageConvertor
 
     async def add(self, event: BaseIntegrationEvent) -> None:
-        message: InboxMessage = self._integration_event_message_convertor.to_message(event=event)
-
-        message_orm: InboxMessageModel = self._model_message_convertor.to_orm(message=message)
-
-        self._session.add(message_orm)
-
-        try:
-            await self._session.flush()
-
-        except IntegrityError as err:
-            logger.exception(
-                msg="Inbox: integrity error while adding message",
-                extra={
-                    "event_id": event.event_id,
-                    "error": str(err),
-                    "log_type": LogType.DEV,
-                },
+        with event_log_context(event, operation="inbox.add"):
+            message: InboxMessage = (
+                self._integration_event_message_convertor.to_message(event=event)
             )
 
-            raise InboxMessageAlreadyExistException(event_id=event.event_id) from err
+            message_orm: InboxMessageModel = self._model_message_convertor.to_orm(
+                message=message
+            )
+
+            self._session.add(message_orm)
+
+            try:
+                await self._session.flush()
+
+            except IntegrityError as err:
+                logger.exception(
+                    msg="Inbox: integrity error while adding message",
+                    extra={
+                        "event_id": event.event_id,
+                        "error_type": type(err).__name__,
+                        "log_type": LogType.DEV,
+                    },
+                )
+
+                raise InboxMessageAlreadyExistException(
+                    event_id=event.event_id
+                ) from err
 
     async def get_next_pending(self) -> BaseIntegrationEvent | None:
-        message_orm = await next_pending(self._session, InboxMessageModel)
+        with LogContext(operation="inbox.get_next_pending"):
+            message_orm = await next_pending(self._session, InboxMessageModel)
 
-        if message_orm is None:
-            logger.debug(
-                msg="Inbox: no pending messages",
-                extra={"log_type": LogType.DEV,},
-            )
+            if message_orm is None:
+                logger.debug(
+                    msg="Inbox: no pending messages",
+                    extra={
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-            return None
+                return None
 
-        logger.info(
-            msg="Inbox: picked pending message",
-            extra={
-                "event_id": message_orm.event_id,
-                "log_type": LogType.DEV,
-            },
-        )
+            with event_log_context(message_orm):
+                logger.info(
+                    msg="Inbox: picked pending message",
+                    extra={
+                        "event_id": message_orm.event_id,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-        message_orm.status = MessageStatus.PROCESSING
+                message_orm.status = MessageStatus.PROCESSING
 
-        try:
-            await self._session.flush()
+                try:
+                    await self._session.flush()
 
-        except SQLAlchemyError as err:
-            logger.exception(
-                msg="Inbox: flush error while changing status to PROCESSING",
-                extra={
-                    "event_id": message_orm.event_id,
-                    "error": str(err),
-                    "log_type": LogType.DEV,
-                },
-            )
+                except SQLAlchemyError as err:
+                    logger.exception(
+                        msg="Inbox: flush error while changing status to PROCESSING",
+                        extra={
+                            "error_type": type(err).__name__,
+                            "log_type": LogType.DEV,
+                        },
+                    )
 
-            raise
+                    raise
 
-        message: InboxMessage = self._model_message_convertor.from_orm(model=message_orm)
+                message: InboxMessage = self._model_message_convertor.from_orm(
+                    model=message_orm
+                )
 
-        event: BaseIntegrationEvent = self._integration_event_message_convertor.to_event(
-            message=message
-        )
+                event: BaseIntegrationEvent = (
+                    self._integration_event_message_convertor.to_event(message=message)
+                )
 
-        return event
+                return event
 
     async def mark_as_processed(self, event_id: UUID) -> None:
         stmt: Update = (
@@ -123,44 +137,46 @@ class SQLAlchemyInboxAdapter(Inbox):
             .returning(InboxMessageModel)
         )
 
-        result: Result[InboxMessageModel] = await self._session.execute(statement=stmt)
-
-        message_orm: InboxMessageModel | None = result.scalar_one_or_none()
-
-        if message_orm is None:
-            logger.warning(
-                msg="Inbox: message not found to mark as PROCESSED",
-                extra={
-                    "event_id": event_id,
-                    "log_type": LogType.DEV,
-                },
+        with LogContext(operation="inbox.mark_as_processed", event_id=event_id):
+            result: Result[InboxMessageModel] = await self._session.execute(
+                statement=stmt
             )
 
-            raise InboxMessageNotFoundException(event_id=event_id)
+            message_orm: InboxMessageModel | None = result.scalar_one_or_none()
 
-        try:
-            await self._session.flush()
+            if message_orm is None:
+                logger.warning(
+                    msg="Inbox: message not found to mark as PROCESSED",
+                    extra={
+                        "event_id": event_id,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-        except SQLAlchemyError as err:
-            logger.exception(
-                msg="Inbox: flush error while changing status to PROCESSED",
-                extra={
-                    "event_id": message_orm.event_id,
-                    "error": str(err),
-                    "log_type": LogType.DEV,
-                },
-            )
+                raise InboxMessageNotFoundException(event_id=event_id)
 
-            raise
+            try:
+                await self._session.flush()
 
-        else:
-            logger.info(
-                msg="Inbox: message marked as PROCESSED",
-                extra={
-                    "event_id": event_id,
-                    "log_type": LogType.DEV,
-                },
-            )
+            except SQLAlchemyError as err:
+                logger.exception(
+                    msg="Inbox: flush error while changing status to PROCESSED",
+                    extra={
+                        "error_type": type(err).__name__,
+                        "log_type": LogType.DEV,
+                    },
+                )
+
+                raise
+
+            else:
+                logger.info(
+                    msg="Inbox: message marked as PROCESSED",
+                    extra={
+                        "event_id": event_id,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
     async def mark_as_failed(self, event_id: UUID) -> None:
         stmt: Update = (
@@ -174,44 +190,46 @@ class SQLAlchemyInboxAdapter(Inbox):
             .returning(InboxMessageModel)
         )
 
-        result: Result[InboxMessageModel] = await self._session.execute(statement=stmt)
-
-        message_orm: InboxMessageModel | None = result.scalar_one_or_none()
-
-        if message_orm is None:
-            logger.warning(
-                msg="Inbox: message not found to mark as FAILED",
-                extra={
-                    "event_id": event_id,
-                    "log_type": LogType.DEV,
-                },
+        with LogContext(operation="inbox.mark_as_failed", event_id=event_id):
+            result: Result[InboxMessageModel] = await self._session.execute(
+                statement=stmt
             )
 
-            raise InboxMessageNotFoundException(event_id=event_id)
+            message_orm: InboxMessageModel | None = result.scalar_one_or_none()
 
-        try:
-            await self._session.flush()
+            if message_orm is None:
+                logger.warning(
+                    msg="Inbox: message not found to mark as FAILED",
+                    extra={
+                        "event_id": event_id,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-        except SQLAlchemyError as err:
-            logger.exception(
-                msg="Inbox: flush error while changing status to FAILED",
-                extra={
-                    "event_id": message_orm.event_id,
-                    "error": str(err),
-                    "log_type": LogType.DEV,
-                },
-            )
+                raise InboxMessageNotFoundException(event_id=event_id)
 
-            raise
+            try:
+                await self._session.flush()
 
-        else:
-            logger.info(
-                msg="Inbox: message marked as FAILED",
-                extra={
-                    "event_id": event_id,
-                    "log_type": LogType.DEV,
-                },
-            )
+            except SQLAlchemyError as err:
+                logger.exception(
+                    msg="Inbox: flush error while changing status to FAILED",
+                    extra={
+                        "error_type": type(err).__name__,
+                        "log_type": LogType.DEV,
+                    },
+                )
+
+                raise
+
+            else:
+                logger.info(
+                    msg="Inbox: message marked as FAILED",
+                    extra={
+                        "event_id": event_id,
+                        "log_type": LogType.DEV,
+                    },
+                )
 
     async def to_processed(self) -> list[BaseIntegrationEvent]:
         stmt: Select[InboxMessageModel] = (
@@ -220,53 +238,64 @@ class SQLAlchemyInboxAdapter(Inbox):
             .with_for_update(skip_locked=True)
         )
 
-        result: Result[InboxMessageModel] = await self._session.execute(statement=stmt)
-
-        message_orms: list[InboxMessageModel] = list(result.scalars().all())
-
-        if len(message_orms) == 0:
-            logger.debug(
-                msg="Inbox: no pending messages to process",
-                extra={"log_type": LogType.DEV,},
+        with LogContext(operation="inbox.to_processed"):
+            result: Result[InboxMessageModel] = await self._session.execute(
+                statement=stmt
             )
 
-            return []
+            message_orms: list[InboxMessageModel] = list(result.scalars().all())
 
-        logger.info(
-            msg="Inbox: picked pending messages",
-            extra={
-                "message_count": len(message_orms),
-                "log_type": LogType.DEV,
-            },
-        )
+            if len(message_orms) == 0:
+                logger.debug(
+                    msg="Inbox: no pending messages to process",
+                    extra={
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-        for message_orm in message_orms:
-            message_orm.status = MessageStatus.PROCESSING
+                return []
 
-        try:
-            await self._session.flush()
+            with LogContext(batch_size=len(message_orms)):
+                logger.info(
+                    msg="Inbox: picked pending messages",
+                    extra={
+                        "batch_size": len(message_orms),
+                        "log_type": LogType.DEV,
+                    },
+                )
 
-        except SQLAlchemyError as err:
-            logger.exception(
-                msg="Inbox: flush error while bulk changing status to PROCESSING",
-                extra={
-                    "session_id": id(self._session),
-                    "error": str(err),
-                    "log_type": LogType.DEV,
-                },
-            )
+                for message_orm in message_orms:
+                    message_orm.status = MessageStatus.PROCESSING
 
-            raise
+                try:
+                    await self._session.flush()
 
-        events: list[BaseIntegrationEvent] = []
+                except SQLAlchemyError as err:
+                    logger.exception(
+                        msg="Inbox: flush error while bulk changing status to PROCESSING",
+                        extra={
+                            "session_id": id(self._session),
+                            "error_type": type(err).__name__,
+                            "log_type": LogType.DEV,
+                        },
+                    )
 
-        for message_orm in message_orms:
-            inbox_message: InboxMessage = self._model_message_convertor.from_orm(model=message_orm)
+                    raise
 
-            event: BaseIntegrationEvent = self._integration_event_message_convertor.to_event(
-                message=inbox_message
-            )
+                events: list[BaseIntegrationEvent] = []
 
-            events.append(event)
+                for message_orm in message_orms:
+                    with event_log_context(message_orm):
+                        inbox_message: InboxMessage = (
+                            self._model_message_convertor.from_orm(model=message_orm)
+                        )
 
-        return events
+                        event: BaseIntegrationEvent = (
+                            self._integration_event_message_convertor.to_event(
+                                message=inbox_message
+                            )
+                        )
+
+                        events.append(event)
+
+                return events

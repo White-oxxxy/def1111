@@ -2,16 +2,25 @@ import json
 import logging
 from collections.abc import Iterator
 from datetime import datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 import structlog
-from structlog.contextvars import bound_contextvars
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.contextvars import bound_contextvars, get_contextvars
 
+from src.infra.adapters.inbox_outbox.adapters import inbox, outbox
 from src.infra.adapters.log.config import LoggingConfig
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.exception import LoggingConfigurationException
 from src.infra.adapters.log.main import configure_logging
+from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
+from src.infra.adapters.message_broker.integration_events.core import (
+    EventDeletedIntegrationEvent,
+)
+from src.infra.adapters.message_broker.message import Message
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +146,83 @@ def test_structlog_uses_the_same_format(capsys: pytest.CaptureFixture[str]) -> N
     )
     assert int(record["attributes"]["lineno"]) > 0
     assert "private" not in str(record)
+
+
+async def test_kafka_and_schema_registry_share_message_context(
+    adapter: FastStreamKafkaAdapter,
+    event: EventDeletedIntegrationEvent,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(LoggingConfig(level="DEBUG"))
+    message = Message(body=event, partition=0, headers={"token": "private"})
+
+    with bound_contextvars(trace_id="request", operation="outer"):
+        await adapter.publish_message("private", "events", message)
+        assert get_contextvars() == {"trace_id": "request", "operation": "outer"}
+
+    output = capsys.readouterr().out
+    encoded, published = map(json.loads, output.splitlines())
+
+    assert "private" not in output
+    assert encoded["attributes"]["operation"] == "schema_registry.encode"
+    assert published["attributes"]["operation"] == "kafka.publish"
+
+    for record in (encoded, published):
+        attributes = record["attributes"]
+        assert attributes["trace_id"] == "request"
+        assert attributes["event_id"] == str(event.event_id)
+        assert attributes["aggregate_id"] == event.aggregate_id
+        assert attributes["message_id"] == str(message.id)
+        assert attributes["topic"] == "events"
+        assert attributes["partition"] == "0"
+
+
+@pytest.mark.parametrize("queue", ["inbox", "outbox"])
+async def test_failed_flush_uses_context_after_the_row_expires(
+    queue: str,
+    event: EventDeletedIntegrationEvent,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(LoggingConfig(level="ERROR"))
+    session = MagicMock(spec=AsyncSession)
+    row = MagicMock(
+        event_id=event.event_id,
+        event_type=event.event_type,
+        aggregate_id=event.aggregate_id,
+        aggregate_type=event.aggregate_type,
+        aggregate_version=event.aggregate_version,
+    )
+    error = SQLAlchemyError("private")
+
+    async def fail() -> None:
+        del row.event_id
+        raise error
+
+    session.flush.side_effect = fail
+    pending = AsyncMock(return_value=row)
+
+    if queue == "inbox":
+        monkeypatch.setattr(inbox, "next_pending", pending)
+        adapter = inbox.SQLAlchemyInboxAdapter(session, MagicMock(), MagicMock())
+    else:
+        monkeypatch.setattr(outbox, "next_pending", pending)
+        adapter = outbox.SQLAlchemyOutboxAdapter(
+            session, MagicMock(), MagicMock(), MagicMock()
+        )
+
+    with pytest.raises(SQLAlchemyError) as raised:
+        await adapter.get_next_pending()
+
+    output = capsys.readouterr().out
+    attributes = json.loads(output)["attributes"]
+
+    assert raised.value is error
+    assert attributes["event_id"] == str(event.event_id)
+    assert attributes["operation"] == f"{queue}.get_next_pending"
+    assert attributes["error_type"] == "SQLAlchemyError"
+    assert "private" not in output
+    assert not get_contextvars()
 
 
 def test_unmarked_records_and_unknown_types_are_ignored(

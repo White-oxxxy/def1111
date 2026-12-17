@@ -20,17 +20,19 @@ from src.infra.adapters.elasticsearch.exception import (
 )
 from src.infra.adapters.elasticsearch.settings import ElasticsearchIndex
 from src.infra.adapters.log.constants import LogType
+from src.infra.adapters.log.context import LogContext
 
 logger = logging.getLogger(__name__)
 
 
-class _ElasticsearchOperation:
+class _ElasticsearchOperation(LogContext):
     def __init__(
         self,
         operation: str,
         index: str,
         **context: str,
     ) -> None:
+        super().__init__(operation=operation, index=index, **context)
         self._extra = {
             "log_type": LogType.DEV,
             "operation": operation,
@@ -38,15 +40,19 @@ class _ElasticsearchOperation:
             **context,
         }
 
-    def __enter__(self) -> None:
-        pass
-
     def __exit__(
         self,
         error_type: type[BaseException] | None,
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        try:
+            self._log_result(error)
+
+        finally:
+            super().__exit__(error_type, error, traceback)
+
+    def _log_result(self, error: BaseException | None) -> None:
         if error is None:
             logger.debug(
                 msg="Elasticsearch: operation completed",
@@ -67,7 +73,7 @@ class _ElasticsearchOperation:
             msg="Elasticsearch: operation failed",
             extra={
                 **self._extra,
-                "error": type(error).__name__,
+                "error_type": type(error).__name__,
             },
         )
 
