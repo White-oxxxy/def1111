@@ -6,6 +6,9 @@ from src.application.command.message.import_message.handler import (
 from src.application.command.message.observe_message_created.handler import (
     ObserveMessageCreatedCommandHandler,
 )
+from src.application.command.message.observe_message_deleted.handler import (
+    ObserveMessageDeletedCommandHandler,
+)
 from src.application.command.message.observe_message_edited.handler import (
     ObserveMessageEditedCommandHandler,
 )
@@ -22,5 +25,9 @@ class CommandsProvider(Provider):
     )
     observe_message_edited = provide(
         ObserveMessageEditedCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    observe_message_deleted = provide(
+        ObserveMessageDeletedCommandHandler,
         scope=Scope.REQUEST,
     )
