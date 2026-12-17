@@ -18,6 +18,9 @@ from src.application.command.message.observe_messages_bulk_deleted.handler impor
 from src.application.command.reaction.observe_reaction_added.handler import (
     ObserveReactionAddedCommandHandler,
 )
+from src.application.command.reaction.observe_reaction_removed.handler import (
+    ObserveReactionRemovedCommandHandler,
+)
 
 
 class CommandsProvider(Provider):
@@ -43,5 +46,9 @@ class CommandsProvider(Provider):
     )
     observe_reaction_added = provide(
         ObserveReactionAddedCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    observe_reaction_removed = provide(
+        ObserveReactionRemovedCommandHandler,
         scope=Scope.REQUEST,
     )
