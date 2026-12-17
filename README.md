@@ -19,6 +19,10 @@
 
 Команда `just sql` открывает SQL-консоль CockroachDB. [Веб-интерфейс](http://127.0.0.1:8080) доступен на порту 8080. Локальные CockroachDB и Moto хранят данные в памяти до остановки. Kafka хранит топики и схемы в томе Docker.
 
+## FastAPI
+
+`just run` запускает Uvicorn с фабрикой `bootstrap.app:create_app`. Фабрика и зависимости FastAPI и Uvicorn пока не добавлены. Команды `just app` и `just app-down` зарезервированы для отдельного [app.yaml](docker_compose/app.yaml).
+
 ## Отправка логов в Kafka
 
 Точка входа Analytics пока выводит одну запись о запуске и завершается. [Настройка structlog](src/infra/adapters/log/main.py) поддерживает Python logging и structlog с `log_type` равным `dev` или `analytic`.

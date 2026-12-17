@@ -78,10 +78,13 @@ contract:
 integration:
     uv run --locked pytest tests/integration
 
-app:
+_check-app:
+    @test -s docker_compose/app.yaml || { echo "Для FastAPI пока не настроен docker_compose/app.yaml" >&2; exit 1; }
+
+app: _check-app
     {{ compose }} -f docker_compose/app.yaml up -d --build
 
-app-down:
+app-down: _check-app
     {{ compose }} -f docker_compose/app.yaml down
 
 run:
