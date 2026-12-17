@@ -8,9 +8,13 @@ from src.bootstrap.ioc.providers.infra.db_convertors import DatabaseConvertorsPr
 from src.bootstrap.ioc.providers.infra.elasticsearch import ElasticsearchProvider
 from src.bootstrap.ioc.providers.infra.event_bus import EventBusProvider
 from src.bootstrap.ioc.providers.infra.event_store import EventStoreProvider
+from src.bootstrap.ioc.providers.infra.media_files import MediaFilesProvider
 from src.bootstrap.ioc.providers.infra.projections import ProjectionsProvider
 from src.bootstrap.ioc.providers.infra.readers import ReadersProvider
 from src.bootstrap.ioc.providers.infra.s3 import S3Provider
+from src.bootstrap.ioc.providers.infra.transactional_manager import (
+    TransactionalManagerProvider,
+)
 
 
 def create_container() -> AsyncContainer:
@@ -18,8 +22,10 @@ def create_container() -> AsyncContainer:
         ConvertorsProvider(),
         DatabaseConvertorsProvider(),
         ElasticsearchProvider(),
+        TransactionalManagerProvider(),
         EventBusProvider(),
         EventStoreProvider(),
+        MediaFilesProvider(),
         CommandsProvider(),
         ProjectionsProvider(),
         ReadersProvider(),

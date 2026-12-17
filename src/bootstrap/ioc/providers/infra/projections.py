@@ -1,7 +1,6 @@
 import os
 
-from dishka import Provider, Scope, from_context, provide
-from sqlalchemy.ext.asyncio import AsyncSession
+from dishka import Provider, Scope, provide
 
 from src.application.ports.readers.activity_timeline.projection_writer import (
     ActivityTimelineProjectionWriter,
@@ -39,7 +38,6 @@ from src.infra.projections.voice import ElasticsearchVoiceActivityProjectionWrit
 
 
 class ProjectionsProvider(Provider):
-    session = from_context(AsyncSession, scope=Scope.REQUEST)
     analytics_handler = provide(AnalyticsProjectionHandler, scope=Scope.REQUEST)
 
     @provide(scope=Scope.APP)

@@ -1,5 +1,8 @@
 from dishka import Provider, Scope, provide
 
+from src.application.command.media.store_message_media.handler import (
+    StoreMessageMediaCommandHandler,
+)
 from src.application.command.message.import_message.handler import (
     ImportMessageCommandHandler,
 )
@@ -120,5 +123,9 @@ class CommandsProvider(Provider):
     )
     end_stage_instance = provide(
         EndStageInstanceCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    store_message_media = provide(
+        StoreMessageMediaCommandHandler,
         scope=Scope.REQUEST,
     )
