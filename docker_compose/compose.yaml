@@ -3,3 +3,4 @@ include:
   - cockroach.yaml
   - s3.yaml
   - elasticsearch.yaml
+  - vector.yaml

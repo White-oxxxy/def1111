@@ -9,11 +9,11 @@ default:
 up:
     {{ infra }} up -d --wait
 
-down:
-    {{ infra }} down
+down: vector-down
+    {{ infra }} --profile logging down
 
 ps:
-    {{ infra }} ps -a
+    {{ infra }} --profile logging ps -a
 
 logs $service="":
     {{ infra }} logs --tail=100 -f ${service:+"$service"}
@@ -29,6 +29,18 @@ registry:
 
 registry-down:
     {{ infra }} stop schema_registry
+
+vector: kafka
+    @{{ infra }} run --rm --no-deps -T vector --config /etc/vector/stdin.yaml --config /etc/vector/config.yaml
+
+vector-up:
+    {{ infra }} up -d --wait vector
+
+vector-down:
+    @{{ infra }} --profile logging ps -aq vector | while read -r container; do docker stop "$container"; done
+
+run-logs:
+    bash -o pipefail -c 'LOG_FORMAT=json uv run --locked def1111 | just vector'
 
 cockroach:
     {{ infra }} up -d --wait cockroach

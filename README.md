@@ -10,13 +10,29 @@
 | --- | --- | --- | --- | --- |
 | Kafka | `just kafka` | `just kafka-down` | `127.0.0.1:9092` | `kafka:29092` |
 | Schema Registry | `just registry` | `just registry-down` | [Список схем](http://127.0.0.1:8081/subjects) | `http://schema_registry:8081` |
+| Vector | `just vector-up` | `just vector-down` | `127.0.0.1:24224` | `vector:24224` |
 | CockroachDB | `just cockroach` | `just cockroach-down` | `127.0.0.1:26257` | `cockroach:26257` |
 | Elasticsearch | `just elastic` | `just elastic-down` | `http://127.0.0.1:9200` | `http://elasticsearch:9200` |
 | S3 (Moto) | `just s3` | `just s3-down` | `http://127.0.0.1:5000` | `http://s3:5000` |
 
-`just registry` запускает и Kafka. Для управления всеми сервисами используйте `just up`, `just ps` и `just down`. Для просмотра логов выполните `just logs` или, например, `just logs kafka`.
+`just registry` запускает и Kafka. Для управления фоновыми сервисами используйте `just up`, `just ps` и `just down`. Для просмотра логов выполните `just logs` или, например, `just logs kafka`.
 
-Команда `just sql` открывает SQL-консоль CockroachDB. [Веб-интерфейс](http://127.0.0.1:8080) доступен на порту 8080. Локальные CockroachDB и Moto хранят данные в памяти до остановки. Kafka и схемы сохраняются в томе Docker.
+Команда `just sql` открывает SQL-консоль CockroachDB. [Веб-интерфейс](http://127.0.0.1:8080) доступен на порту 8080. Локальные CockroachDB и Moto хранят данные в памяти до остановки. Kafka хранит топики и схемы в томе Docker.
+
+## Отправка логов в Kafka
+
+Точка входа Analytics пока выводит одну запись о запуске и завершается. [Настройка structlog](src/infra/adapters/log/main.py) поддерживает Python logging и structlog с `log_type` равным `dev` или `analytic`.
+
+| Команда | Результат |
+| --- | --- |
+| `LOG_FORMAT=console uv run --locked def1111` | Читаемый вывод в терминале |
+| `uv run --locked def1111` | JSON в stdout по умолчанию |
+| `just run-logs` | Отправка тестовой записи через [Vector](docker_compose/vector/config.yaml) в Kafka |
+| `just vector` | Чтение JSON из stdin до закрытия потока |
+
+Формат выбирается через `LOG_FORMAT=json` или `LOG_FORMAT=console`. Для отладки укажите `LOG_LEVEL=DEBUG` вместо `INFO`. Команды отправки используют JSON. Топик задаётся через `KAFKA_LOG_TOPIC` (по умолчанию `analytics.logs.v1`), порт приёма Docker — через `VECTOR_PORT` (по умолчанию `24224`).
+
+`just vector-up` запускает Vector и Kafka для приёма логов по протоколу Fluent. Профиль `logging` исключён из обычного `just up`.
 
 ## Elasticsearch
 
@@ -26,7 +42,7 @@
 
 ## Protobuf
 
-Kafka использует только [Protobuf-схемы событий](src/infra/adapters/message_broker/protobuf/v1/). Старые сообщения в формате JSON не поддерживаются. В Inbox и Outbox данные по-прежнему хранятся в JSON.
+Для интеграционных событий Kafka используются только [Protobuf-схемы событий](src/infra/adapters/message_broker/protobuf/v1/). Старые сообщения в формате JSON не поддерживаются. В Inbox и Outbox данные по-прежнему хранятся в JSON.
 
 После изменения `.proto` пересоберите `events.pb` и добавьте его в тот же коммит.
 
