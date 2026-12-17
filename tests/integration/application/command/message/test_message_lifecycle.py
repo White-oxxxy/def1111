@@ -1,5 +1,6 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from unittest.mock import DEFAULT, AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -23,9 +24,19 @@ from src.application.command.message.observe_message_edited.command import (
 from src.application.command.message.observe_message_edited.handler import (
     ObserveMessageEditedCommandHandler,
 )
+from src.application.command.message.observe_messages_bulk_deleted.command import (
+    ObserveMessagesBulkDeletedCommand,
+)
+from src.application.command.message.observe_messages_bulk_deleted.handler import (
+    ObserveMessagesBulkDeletedCommandHandler,
+)
 from src.domain.aggregates.message.base import MessageAggregate
+from src.domain.event.message import MessageDeletedDomainEvent
+from src.domain.event.reaction import MessageReactionClosedDomainEvent
 from src.domain.event_store.base import AggregateType, EventStore, StreamKey
+from src.domain.event_store.exception import OptimisticLockException
 from src.domain.values.message.base import MessageContentValue, MessageTextValue
+from src.infra.db.models.event_store import AggregateStreamModel, DomainEventModel
 from src.infra.db.models.outbox import OutboxMessageModel
 
 
@@ -90,3 +101,59 @@ async def test_import_preserves_fresh_edit_and_deletion(
     assert restored.content is None
     assert restored.loaded_version.value == 3
     assert len((await session.scalars(select(OutboxMessageModel))).all()) == 4
+
+
+async def test_bulk_delete_saves_each_stream_once(
+    scope: AsyncContainer,
+    session: AsyncSession,
+) -> None:
+    handler = await scope.get(ObserveMessagesBulkDeletedCommandHandler)
+    command = ObserveMessagesBulkDeletedCommand(
+        observation_id=uuid4(),
+        guild_id="1",
+        channel_id="2",
+        message_ids=("4", "3", "4"),
+        observed_at=datetime.now(UTC),
+    )
+    async with session.begin():
+        await handler.handle(command)
+    async with session.begin():
+        await handler.handle(command)
+
+    events = (await session.scalars(select(DomainEventModel))).all()
+    assert len(events) == 4
+    assert {event.observation_id for event in events} == {command.observation_id}
+    assert {event.event_type for event in events} == {
+        MessageDeletedDomainEvent.event_name,
+        MessageReactionClosedDomainEvent.event_name,
+    }
+    assert {event.event_id for event in events} == set(
+        await session.scalars(select(OutboxMessageModel.event_id))
+    )
+
+
+async def test_bulk_delete_conflict_rolls_back_whole_batch(
+    scope: AsyncContainer,
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handler = await scope.get(ObserveMessagesBulkDeletedCommandHandler)
+    store = await scope.get(EventStore)
+    command = ObserveMessagesBulkDeletedCommand(
+        observation_id=uuid4(),
+        guild_id="1",
+        channel_id="2",
+        message_ids=("3", "4"),
+        observed_at=datetime.now(UTC),
+    )
+    save = store.save
+    calls = AsyncMock(wraps=save)
+    calls.side_effect = [DEFAULT, DEFAULT, OptimisticLockException()]
+    monkeypatch.setattr(store, "save", calls)
+    with pytest.raises(OptimisticLockException):
+        async with session.begin():
+            await handler.handle(command)
+
+    assert await session.scalar(select(AggregateStreamModel.aggregate_id)) is None
+    assert await session.scalar(select(DomainEventModel.event_id)) is None
+    assert await session.scalar(select(OutboxMessageModel.event_id)) is None
