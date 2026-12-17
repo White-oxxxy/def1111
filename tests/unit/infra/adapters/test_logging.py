@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.contextvars import bound_contextvars, get_contextvars
 
+from src.application.handler_log import HandlerLogContext
 from src.infra.adapters.inbox_outbox.adapters import inbox, outbox
 from src.infra.adapters.log.config import LoggingConfig
 from src.infra.adapters.log.constants import LogType
@@ -338,3 +339,43 @@ def test_invalid_logging_config(
 
     with pytest.raises(LoggingConfigurationException):
         configure_logging()
+
+
+def test_handler_analytics_retain_inbox_context_in_json(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging()
+    event_id = uuid4()
+    observation_id = uuid4()
+
+    with (
+        bound_contextvars(event_id=event_id, trace_id="trace"),
+        HandlerLogContext(
+            logger=logger,
+            handler_name="ObserveMessageCreatedCommandHandler",
+            operation="command.handle",
+            observation_id=observation_id,
+        ),
+    ):
+        logger.info(
+            msg="Technical operation",
+            extra={
+                "log_type": LogType.DEV,
+                "operation": "outbox.add",
+            },
+        )
+
+    technical, analytic = [
+        json.loads(line) for line in capsys.readouterr().out.splitlines()
+    ]
+    assert technical["log_type"] == "dev"
+    assert technical["attributes"]["operation"] == "outbox.add"
+    assert analytic["log_type"] == "analytic"
+    attributes = analytic["attributes"]
+    assert attributes["handler_name"] == "ObserveMessageCreatedCommandHandler"
+    assert attributes["operation"] == "command.handle"
+    assert attributes["outcome"] == "completed"
+    assert attributes["event_id"] == str(event_id)
+    assert attributes["observation_id"] == str(observation_id)
+    assert attributes["trace_id"] == "trace"
+    assert float(attributes["duration_ms"]) >= 0
