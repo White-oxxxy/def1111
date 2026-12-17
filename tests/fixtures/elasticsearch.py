@@ -8,6 +8,8 @@ from elasticsearch import AsyncElasticsearch
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
+from src.infra.projections.indices import AnalyticsIndex
+
 
 @pytest.fixture(scope="session")
 def elasticsearch_url() -> Iterator[str]:
@@ -42,3 +44,22 @@ async def message_index(
         yield index
     finally:
         await client.indices.delete(index=index, ignore_unavailable=True)
+
+
+@pytest.fixture
+async def analytics_prefix(
+    message_index: str,
+    container: AsyncContainer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncIterator[str]:
+    value = f"analytics-{uuid4().hex}"
+    monkeypatch.setenv("ELASTICSEARCH_ANALYTICS_PREFIX", value)
+    client = await container.get(AsyncElasticsearch)
+
+    try:
+        yield value
+    finally:
+        await client.indices.delete(
+            index=[index.index_name(value).name for index in AnalyticsIndex],
+            ignore_unavailable=True,
+        )
