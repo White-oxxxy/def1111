@@ -15,6 +15,9 @@ from src.application.command.message.observe_message_edited.handler import (
 from src.application.command.message.observe_messages_bulk_deleted.handler import (
     ObserveMessagesBulkDeletedCommandHandler,
 )
+from src.application.command.reaction.clear_emoji_reactions.handler import (
+    ClearEmojiReactionsCommandHandler,
+)
 from src.application.command.reaction.observe_reaction_added.handler import (
     ObserveReactionAddedCommandHandler,
 )
@@ -50,5 +53,9 @@ class CommandsProvider(Provider):
     )
     observe_reaction_removed = provide(
         ObserveReactionRemovedCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    clear_emoji_reactions = provide(
+        ClearEmojiReactionsCommandHandler,
         scope=Scope.REQUEST,
     )
