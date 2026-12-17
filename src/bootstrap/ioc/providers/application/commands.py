@@ -27,6 +27,9 @@ from src.application.command.reaction.observe_reaction_added.handler import (
 from src.application.command.reaction.observe_reaction_removed.handler import (
     ObserveReactionRemovedCommandHandler,
 )
+from src.application.command.reaction.record_reaction_snapshot.handler import (
+    RecordReactionSnapshotCommandHandler,
+)
 
 
 class CommandsProvider(Provider):
@@ -64,5 +67,9 @@ class CommandsProvider(Provider):
     )
     clear_message_reactions = provide(
         ClearMessageReactionsCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    record_reaction_snapshot = provide(
+        RecordReactionSnapshotCommandHandler,
         scope=Scope.REQUEST,
     )

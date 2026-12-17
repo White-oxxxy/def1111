@@ -19,6 +19,9 @@ from src.application.command.reaction.observe_reaction_added.command import (
 from src.application.command.reaction.observe_reaction_added.exception import (
     ObserveReactionAddedCommandHandlerException,
 )
+from src.application.command.reaction.record_reaction_snapshot.command import (
+    RecordReactionSnapshotCommand,
+)
 from src.domain.event.reaction import ReactionAddedDomainEvent
 from tests.factories.events import make_event
 
@@ -60,3 +63,15 @@ def test_reaction_rejects_blank_author() -> None:
             reaction=make_event(ReactionAddedDomainEvent).reaction,
             message_author_id=" ",
         )
+
+
+def test_empty_snapshot_is_explicit() -> None:
+    command = RecordReactionSnapshotCommand(
+        observation_id=uuid4(),
+        guild_id="1",
+        channel_id="2",
+        message_id="3",
+        observed_at=datetime.now(UTC),
+        reactions=frozenset(),
+    )
+    assert command.reactions == frozenset()
