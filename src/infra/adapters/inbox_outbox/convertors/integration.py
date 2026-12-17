@@ -39,7 +39,7 @@ class IntegrationEventMessageConvertor:
         recipe=[
             name_mapping(
                 InboxMessage,
-                skip=["id", "status", "processed_at"],
+                skip=["id", "subscription", "status", "processed_at"],
                 map={"created_at": "accurate_at"},
                 extra_out="payload",
             ),

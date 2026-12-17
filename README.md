@@ -69,6 +69,8 @@ uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"
 
 Для существующей таблицы `media_files` в Analytics примените [миграцию 003](migrations/003_media_uploads.sql). Старые записи попадут в очередь после получения соответствующего `MediaStaged` с идентификатором копии Collector.
 
+Перед [миграцией 004](migrations/004_inbox_subscriptions.sql) приостановите запись в Inbox и обработку очереди. Выполняйте операторы по очереди отдельными транзакциями. Миграция сохраняет статусы, относит события активности Analytics к `projection`, остальные записи к `command` и заменяет уникальность `event_id` на `(subscription, event_id)`. После миграции запускайте только новую версию процессов.
+
 ## Тесты
 
 Нужны Python 3.15 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Тесты CockroachDB работают в отдельных схемах.

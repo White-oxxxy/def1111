@@ -23,7 +23,7 @@ from src.application.command.message.observe_messages_bulk_deleted.handler impor
 )
 from src.application.ports.event_bus import EventBus
 from src.domain.event.message import MessageCreatedDomainEvent
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
@@ -71,7 +71,7 @@ async def test_external_observation_becomes_local_event(
     )
 
     async with processors.manager.transaction():
-        await processors.inbox.add(incoming)
+        await processors.inbox.add(incoming, subscription=InboxSubscription.COMMAND)
 
     async with container(context={AsyncSession: session}) as request:
         handler = await request.get(ObserveMessageCreatedCommandHandler)
@@ -90,7 +90,12 @@ async def test_external_observation_becomes_local_event(
                 )
             )
 
-        processor = InboxProcessor(processors.inbox, processors.manager, dispatch)
+        processor = InboxProcessor(
+            processors.inbox,
+            processors.manager,
+            dispatch,
+            subscription=InboxSubscription.COMMAND,
+        )
         assert await processor.process_next() == MessageStatus.PROCESSED
         assert await processor.process_next() is None
 
@@ -135,7 +140,7 @@ async def test_bulk_delete_outbox_failure_leaves_inbox_pending(
         observed_at=datetime.now(UTC),
     )
     async with processors.manager.transaction():
-        await processors.inbox.add(incoming)
+        await processors.inbox.add(incoming, subscription=InboxSubscription.COMMAND)
 
     handler = await scope.get(ObserveMessagesBulkDeletedCommandHandler)
     bus = await scope.get(EventBus)
@@ -152,7 +157,12 @@ async def test_bulk_delete_outbox_failure_leaves_inbox_pending(
             )
         )
 
-    processor = InboxProcessor(processors.inbox, processors.manager, dispatch)
+    processor = InboxProcessor(
+        processors.inbox,
+        processors.manager,
+        dispatch,
+        subscription=InboxSubscription.COMMAND,
+    )
     with monkeypatch.context() as patch:
         publish = AsyncMock(
             wraps=bus.publish, side_effect=[DEFAULT, RuntimeError("Outbox unavailable")]

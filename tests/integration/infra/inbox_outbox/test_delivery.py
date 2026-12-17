@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from src.domain.event.event import EventDeletedEvent
 from src.infra.adapters.event_bus import EventBusAdapter
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.inbox_outbox.processors.outbox import OutboxProcessor
 from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
@@ -27,7 +27,6 @@ from tests.fixtures.processors import Processors
 
 
 async def test_versioned_database_round_trip(processors: Processors) -> None:
-
     @dataclass(frozen=True, slots=True, kw_only=True)
     class DeletedV2(EventDeletedIntegrationEvent):
         event_version: int = 2
@@ -41,10 +40,15 @@ async def test_versioned_database_round_trip(processors: Processors) -> None:
         event = await processors.outbox.get_next_pending()
         assert isinstance(event, DeletedV2)
         assert event.event_version == 2
-        await processors.inbox.add(event)
+        await processors.inbox.add(event, subscription=InboxSubscription.COMMAND)
 
     async with processors.manager.transaction():
-        assert await processors.inbox.get_next_pending() == event
+        assert (
+            await processors.inbox.get_next_pending(
+                subscription=InboxSubscription.COMMAND
+            )
+            == event
+        )
 
 
 async def test_publish_after_commit(processors: Processors) -> None:
@@ -78,13 +82,18 @@ async def test_publish_after_commit(processors: Processors) -> None:
             await processors.session.scalar(select(OutboxMessageModel.published_at))
             is not None
         )
-        await processors.inbox.add(sent[0])
+        await processors.inbox.add(sent[0], subscription=InboxSubscription.COMMAND)
     received: list[BaseIntegrationEvent] = []
 
     async def handle(event: BaseIntegrationEvent) -> None:
         received.append(event)
 
-    processor = InboxProcessor(processors.inbox, processors.manager, handle)
+    processor = InboxProcessor(
+        processors.inbox,
+        processors.manager,
+        handle,
+        subscription=InboxSubscription.COMMAND,
+    )
     assert await processor.process_next() == MessageStatus.PROCESSED
     assert await processor.process_next() is None
     assert received == sent
@@ -132,9 +141,14 @@ async def test_processors_with_kafka(
         codec = SchemaRegistryCodec(reader, auto_register=False)
         received = await codec.decode(topic, data, EventDeletedIntegrationEvent)
         async with processors.manager.transaction():
-            await processors.inbox.add(received)
+            await processors.inbox.add(received, subscription=InboxSubscription.COMMAND)
     handle = AsyncMock()
-    processor = InboxProcessor(processors.inbox, processors.manager, handle)
+    processor = InboxProcessor(
+        processors.inbox,
+        processors.manager,
+        handle,
+        subscription=InboxSubscription.COMMAND,
+    )
     assert await processor.process_next() == MessageStatus.PROCESSED
     handle.assert_awaited_once_with(
         processors.domain.to_integration_event(processors.event)

@@ -28,7 +28,7 @@ from src.application.ports.media_storage.metadata import (
 )
 from src.application.ports.media_storage.port import MediaFile, MediaStorage
 from src.application.ports.media_storage.reference import MediaReference
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.media_files.handler import MediaStagedHandler
 from src.infra.adapters.media_files.processor import MediaUploadProcessor
 from src.infra.adapters.media_files.settings import MediaUploadSettings
@@ -104,7 +104,7 @@ async def receive(
     staged: MediaStagedIntegrationEvent,
 ) -> MessageStatus | None:
     async with processors.manager.transaction():
-        await processors.inbox.add(staged)
+        await processors.inbox.add(staged, subscription=InboxSubscription.COMMAND)
 
     inbox = processors.media_inbox(await scope.get(MediaStagedHandler))
 

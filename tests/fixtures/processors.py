@@ -25,6 +25,7 @@ from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
 from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
     OutboxMessageIntegrationEventConvertor,
 )
+from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.inbox_outbox.processors.outbox import OutboxProcessor
 from src.infra.adapters.media_files.handler import MediaStagedHandler
@@ -34,6 +35,7 @@ from src.infra.adapters.transactional_manager.adapter import (
 )
 from src.infra.db.convertors.inbox import InboxMessageModelConvertor
 from src.infra.db.convertors.outbox import OutboxMessageModelConvertor
+from src.infra.projections.handler import AnalyticsProjectionHandler
 
 
 @dataclass
@@ -62,6 +64,15 @@ class Processors:
             self.inbox,
             self.manager,
             handler.handle,
+            subscription=InboxSubscription.COMMAND,
+        )
+
+    def projection_inbox(self, handler: AnalyticsProjectionHandler) -> InboxProcessor:
+        return InboxProcessor(
+            self.inbox,
+            self.manager,
+            handler,
+            subscription=InboxSubscription.PROJECTION,
         )
 
     @cached_property

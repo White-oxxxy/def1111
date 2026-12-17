@@ -9,7 +9,7 @@ from src.infra.adapters.event_bus import EventBusAdapter
 from src.infra.adapters.inbox_outbox.exception.inbox import (
     InboxMessageRejectedException,
 )
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
@@ -24,7 +24,8 @@ async def test_inbox_rolls_back_handler_writes(
 ) -> None:
     async with processors.manager.transaction():
         await processors.inbox.add(
-            processors.domain.to_integration_event(processors.event)
+            processors.domain.to_integration_event(processors.event),
+            subscription=InboxSubscription.COMMAND,
         )
 
     async def retry(_event: BaseIntegrationEvent) -> None:
@@ -37,7 +38,10 @@ async def test_inbox_rolls_back_handler_writes(
 
     with pytest.raises(RuntimeError, match="try again"):
         _ = await InboxProcessor(
-            processors.inbox, processors.manager, retry
+            processors.inbox,
+            processors.manager,
+            retry,
+            subscription=InboxSubscription.COMMAND,
         ).process_next()
 
     async with processors.manager.transaction():
@@ -50,7 +54,10 @@ async def test_inbox_rolls_back_handler_writes(
         )
 
     status = await InboxProcessor(
-        processors.inbox, processors.manager, reject
+        processors.inbox,
+        processors.manager,
+        reject,
+        subscription=InboxSubscription.COMMAND,
     ).process_next()
     assert status == MessageStatus.FAILED
     assert await processors.publisher.process_next() is None
@@ -64,41 +71,45 @@ async def test_inbox_rolls_back_handler_writes(
 
 
 async def test_next_pending_skips_busy_aggregate(processors: Processors) -> None:
+    inbox = processors.inbox
+    command = InboxSubscription.COMMAND
     first = processors.domain.to_integration_event(processors.event)
     second = replace(first, event_id=uuid7_native())
     independent = replace(first, event_id=uuid7_native(), aggregate_id="other")
 
     async with processors.manager.transaction():
-        await processors.inbox.add(first)
-        await processors.inbox.add(second)
-        await processors.inbox.add(independent)
+        await inbox.add(first, subscription=command)
+        await inbox.add(second, subscription=command)
+        await inbox.add(independent, subscription=command)
 
     async with processors.manager.transaction():
-        assert await processors.inbox.get_next_pending() == first
-        assert await processors.inbox.get_next_pending() == independent
-        assert await processors.inbox.get_next_pending() is None
-        await processors.inbox.mark_as_processed(first.event_id)
-        assert await processors.inbox.get_next_pending() == second
+        assert await inbox.get_next_pending(subscription=command) == first
+        assert await inbox.get_next_pending(subscription=command) == independent
+        assert await inbox.get_next_pending(subscription=command) is None
+        await inbox.mark_as_processed(first.event_id, subscription=command)
+        assert await inbox.get_next_pending(subscription=command) == second
 
 
 async def test_two_workers_preserve_aggregate_order(processors: Processors) -> None:
+    inbox = processors.inbox
+    command = InboxSubscription.COMMAND
     first = processors.domain.to_integration_event(processors.event)
     second = replace(first, event_id=uuid7_native())
     independent = replace(first, event_id=uuid7_native(), aggregate_id="other")
 
     async with processors.manager.transaction():
         for event in (first, second, independent):
-            await processors.inbox.add(event)
+            await inbox.add(event, subscription=command)
 
     async with processors.manager.transaction():
-        assert await processors.inbox.get_next_pending() == first
+        assert await inbox.get_next_pending(subscription=command) == first
 
         async with AsyncSession(processors.session.bind) as session, session.begin():
             worker = replace(processors.inbox, _session=session)
-            assert await worker.get_next_pending() == independent
-            assert await worker.get_next_pending() is None
+            assert await worker.get_next_pending(subscription=command) == independent
+            assert await worker.get_next_pending(subscription=command) is None
 
-        await processors.inbox.mark_as_processed(first.event_id)
+        await inbox.mark_as_processed(first.event_id, subscription=command)
 
     async with processors.manager.transaction():
-        assert await processors.inbox.get_next_pending() == second
+        assert await inbox.get_next_pending(subscription=command) == second

@@ -8,7 +8,7 @@ from structlog.contextvars import get_contextvars
 
 from src.application.ports.transactional_manager import TransactionalManager
 from src.domain.uuid7 import uuid7_native
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.ports.inbox import Inbox
 from src.infra.adapters.inbox_outbox.ports.outbox import Outbox
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
@@ -49,9 +49,12 @@ async def test_parallel_inbox_handlers_have_independent_contexts(
         assert context["aggregate_id"] == current.aggregate_id
         assert context["aggregate_type"] == current.aggregate_type
         assert context["aggregate_version"] == current.aggregate_version
+        assert context["subscription"] == "command"
         assert context["trace_id"] == "outer"
 
-    processor = InboxProcessor(inbox, manager, handle)
+    processor = InboxProcessor(
+        inbox, manager, handle, subscription=InboxSubscription.COMMAND
+    )
 
     async def process() -> None:
         assert await processor.process_next() == MessageStatus.PROCESSED

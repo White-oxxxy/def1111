@@ -29,6 +29,7 @@ from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
 from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventNotRegisteredException,
 )
+from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.message_broker.exception import EventDeserializationException
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
@@ -85,7 +86,9 @@ async def test_contract_round_trip(
     schema = await codec.client.get_schema(int.from_bytes(data[1:5], "big"))
     assert schema.schema_type == "PROTOBUF"
     received = await codec.decode("contracts", data, contract)
-    inbox = incoming.to_message(received)
+    inbox = incoming.to_message(received, subscription=InboxSubscription.PROJECTION)
+    assert inbox.subscription == InboxSubscription.PROJECTION
+    assert "subscription" not in inbox.payload
     assert inbox.payload == outbox.payload
     assert incoming.to_event(inbox) == published
     assert await codec.client.get_subjects() == [
@@ -143,7 +146,12 @@ async def test_media_transfer_contracts(
         data = await codec.encode("media", event)
         assert await codec.decode("media", data, type(event)) == event
 
-    assert incoming.to_event(incoming.to_message(staged)) == staged
+    assert (
+        incoming.to_event(
+            incoming.to_message(staged, subscription=InboxSubscription.COMMAND)
+        )
+        == staged
+    )
     assert reader.to_event(reader.to_message(stored)) == stored
     with pytest.raises(IntegrationEventNotRegisteredException):
         reader.to_message(staged)

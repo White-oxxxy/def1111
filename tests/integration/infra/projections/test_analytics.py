@@ -33,7 +33,7 @@ from src.infra.adapters.elasticsearch.adapter import (
 )
 from src.infra.adapters.elasticsearch.exception import ElasticsearchException
 from src.infra.adapters.elasticsearch.settings import ElasticsearchIndex
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
@@ -64,7 +64,10 @@ async def enqueue(
         processors.session.add(AggregateStreamModelConvertor.from_event(events[-1]))
         await processors.session.flush()
         processors.session.add_all([convertor.to_orm(event) for event in events])
-        await processors.inbox.add(processors.domain.to_integration_event(events[-1]))
+        await processors.inbox.add(
+            processors.domain.to_integration_event(events[-1]),
+            subscription=InboxSubscription.PROJECTION,
+        )
 
 
 async def retry_pending(processor: InboxProcessor) -> MessageStatus:
@@ -96,7 +99,10 @@ async def test_retry_after_indexing(
             raise RuntimeError("interrupted")
 
         interrupted = InboxProcessor(
-            processors.inbox, processors.manager, fail_after_write
+            processors.inbox,
+            processors.manager,
+            fail_after_write,
+            subscription=InboxSubscription.PROJECTION,
         )
         with pytest.raises(RuntimeError, match="interrupted"):
             await interrupted.process_next()
@@ -112,7 +118,7 @@ async def test_retry_after_indexing(
         assert first["_source"]["text"] == "Привет"
         assert first["_version"] == 2
 
-        processor = InboxProcessor(processors.inbox, processors.manager, handler)
+        processor = processors.projection_inbox(handler)
         assert await retry_pending(processor) == MessageStatus.PROCESSED
         assert await processor.process_next() is None
 
@@ -157,13 +163,16 @@ async def test_replay_missing_versions_and_stale_delivery(
 
     async with container(context={AsyncSession: processors.session}) as request:
         handler = await request.get(AnalyticsProjectionHandler)
-        processor = InboxProcessor(processors.inbox, processors.manager, handler)
+        processor = processors.projection_inbox(handler)
 
         for _ in range(4):
             assert await processor.process_next() == MessageStatus.PROCESSED
 
         async with processors.manager.transaction():
-            await processors.inbox.add(processors.domain.to_integration_event(created))
+            await processors.inbox.add(
+                processors.domain.to_integration_event(created),
+                subscription=InboxSubscription.PROJECTION,
+            )
 
         assert await processor.process_next() == MessageStatus.PROCESSED
 
@@ -216,7 +225,7 @@ async def test_partial_failure_keeps_previous_offset(
 
     async with container(context={AsyncSession: session}) as request:
         handler = await request.get(AnalyticsProjectionHandler)
-        processor = InboxProcessor(processors.inbox, processors.manager, handler)
+        processor = processors.projection_inbox(handler)
         assert await processor.process_next() == MessageStatus.PROCESSED
 
         async with processors.manager.transaction():
@@ -224,7 +233,10 @@ async def test_partial_failure_keeps_previous_offset(
             assert stream is not None
             stream.current_version = 2
             session.add(convertor.to_orm(deleted))
-            await processors.inbox.add(processors.domain.to_integration_event(deleted))
+            await processors.inbox.add(
+                processors.domain.to_integration_event(deleted),
+                subscription=InboxSubscription.PROJECTION,
+            )
 
         original = adapter.index
         gallery = AnalyticsIndex.MEDIA.index_name(analytics_prefix)
@@ -275,11 +287,14 @@ async def test_missing_event_keeps_inbox_pending(
 
     async with processors.manager.transaction():
         session.add(AggregateStreamModelConvertor.from_event(created))
-        await processors.inbox.add(processors.domain.to_integration_event(created))
+        await processors.inbox.add(
+            processors.domain.to_integration_event(created),
+            subscription=InboxSubscription.PROJECTION,
+        )
 
     async with container(context={AsyncSession: session}) as request:
         handler = await request.get(AnalyticsProjectionHandler)
-        processor = InboxProcessor(processors.inbox, processors.manager, handler)
+        processor = processors.projection_inbox(handler)
         with pytest.raises(IncompleteStreamException):
             await processor.process_next()
 

@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from uuid import UUID
 
+from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
 )
@@ -10,16 +11,39 @@ from src.infra.adapters.message_broker.integration_events.base import (
 @dataclass
 class Inbox(ABC):
     @abstractmethod
-    async def add(self, event: BaseIntegrationEvent) -> None: ...
+    async def add(
+        self,
+        event: BaseIntegrationEvent,
+        *,
+        subscription: InboxSubscription,
+    ) -> None: ...
 
     @abstractmethod
-    async def get_next_pending(self) -> BaseIntegrationEvent | None: ...
+    async def get_next_pending(
+        self,
+        *,
+        subscription: InboxSubscription,
+    ) -> BaseIntegrationEvent | None: ...
 
     @abstractmethod
-    async def mark_as_processed(self, event_id: UUID) -> None: ...
+    async def mark_as_processed(
+        self,
+        event_id: UUID,
+        *,
+        subscription: InboxSubscription,
+    ) -> None: ...
 
     @abstractmethod
-    async def mark_as_failed(self, event_id: UUID) -> None: ...
+    async def mark_as_failed(
+        self,
+        event_id: UUID,
+        *,
+        subscription: InboxSubscription,
+    ) -> None: ...
 
     @abstractmethod
-    async def to_processed(self) -> list[BaseIntegrationEvent]: ...
+    async def to_processed(
+        self,
+        *,
+        subscription: InboxSubscription,
+    ) -> list[BaseIntegrationEvent]: ...

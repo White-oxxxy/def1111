@@ -24,6 +24,7 @@ from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
 from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
     OutboxMessageIntegrationEventConvertor,
 )
+from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.log.context import LogContext
 from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
@@ -69,7 +70,7 @@ async def test_event_and_session_contexts_end_at_their_boundaries(
 
     with LogContext(request_id="request"):
         await EventBusAdapter(outbox).publish(domain_event)
-        await inbox.add(event)
+        await inbox.add(event, subscription=InboxSubscription.COMMAND)
         await manager.flush()
         await manager.commit()
         assert get_contextvars() == {"request_id": "request"}

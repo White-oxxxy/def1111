@@ -25,6 +25,7 @@ LOG_ATTRIBUTES = frozenset(
         "partition",
         "offset",
         "operation",
+        "subscription",
         "handler_name",
         "outcome",
         "observation_id",

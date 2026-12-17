@@ -22,6 +22,7 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventConversionException,
     IntegrationEventNotRegisteredException,
 )
+from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.message_broker.integration_events.message import (
     MessageCreatedIntegrationEvent,
     MessageIntegrationEvent,
@@ -32,7 +33,6 @@ from tests.factories.events import make_event
 async def test_contract_versions_and_container_isolation(
     domain: DomainEventIntegrationEventConvertor, empty_container: AsyncContainer
 ) -> None:
-
     @dataclass(frozen=True, slots=True, kw_only=True)
     class AdditionalEvent(MessageIntegrationEvent):
         event_type: Literal["test.additional"] = "test.additional"
@@ -55,7 +55,7 @@ async def test_contract_versions_and_container_isolation(
     contracts.register(MessageCreatedDomainEvent, AdditionalEvent)
     current = writer.to_message(event)
     published = reader.to_event(current)
-    inbox = incoming.to_message(published)
+    inbox = incoming.to_message(published, subscription=InboxSubscription.PROJECTION)
     assert type(reader.to_event(previous)) is AdditionalEvent
     assert type(published) is AdditionalEventV2
     assert current.event_version == 2

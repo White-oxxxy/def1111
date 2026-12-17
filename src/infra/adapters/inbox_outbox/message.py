@@ -13,6 +13,11 @@ from uuid import UUID
 from src.domain.uuid7 import uuid7_native
 
 
+class InboxSubscription(StrEnum):
+    COMMAND = "command"
+    PROJECTION = "projection"
+
+
 class MessageStatus(StrEnum):
     PENDING = "PENDING"
     PROCESSING = "PROCESSING"
@@ -48,6 +53,7 @@ class OutboxMessage:
 )
 class InboxMessage:
     id: UUID = field(default_factory=uuid7_native)
+    subscription: InboxSubscription
     event_id: UUID
     event_type: str
     event_version: int = 1

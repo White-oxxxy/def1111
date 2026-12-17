@@ -3,13 +3,13 @@ from collections.abc import (
     Awaitable,
     Callable,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from src.application.ports.transactional_manager import TransactionalManager
 from src.infra.adapters.inbox_outbox.exception.inbox import (
     InboxMessageRejectedException,
 )
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.ports.inbox import Inbox
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.events import event_log_context
@@ -25,15 +25,16 @@ class InboxProcessor:
     _inbox: Inbox
     _transactional_manager: TransactionalManager
     _handle: Callable[[BaseIntegrationEvent], Awaitable[None]]
+    subscription: InboxSubscription = field(kw_only=True)
 
     async def process_next(self) -> MessageStatus | None:
         async with self._transactional_manager.transaction():
-            event = await self._inbox.get_next_pending()
+            event = await self._inbox.get_next_pending(subscription=self.subscription)
 
             if event is None:
                 return None
 
-            with event_log_context(event):
+            with event_log_context(event, subscription=self.subscription.value):
                 try:
                     async with self._transactional_manager.transaction(nested=True):
                         await self._handle(event)
@@ -51,10 +52,16 @@ class InboxProcessor:
                         },
                     )
 
-                    await self._inbox.mark_as_failed(event_id=event.event_id)
+                    await self._inbox.mark_as_failed(
+                        event_id=event.event_id,
+                        subscription=self.subscription,
+                    )
 
                     return MessageStatus.FAILED
 
-                await self._inbox.mark_as_processed(event_id=event.event_id)
+                await self._inbox.mark_as_processed(
+                    event_id=event.event_id,
+                    subscription=self.subscription,
+                )
 
         return MessageStatus.PROCESSED

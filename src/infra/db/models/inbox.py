@@ -5,7 +5,7 @@ from datetime import (
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Index
+from sqlalchemy import Index, UniqueConstraint
 from sqlalchemy.orm import (
     Mapped,
     mapped_column,
@@ -17,7 +17,7 @@ from sqlalchemy.sql.sqltypes import (
 )
 
 from src.domain.uuid7 import uuid7_native
-from src.infra.adapters.inbox_outbox.message import MessageStatus
+from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.db.models.base import TimedBaseModel
 
 
@@ -28,10 +28,18 @@ class InboxMessageModel(TimedBaseModel):
         primary_key=True,
         default=uuid7_native,
     )
-    event_id: Mapped[UUID] = mapped_column(
-        unique=True,
-        nullable=False,
+    subscription: Mapped[InboxSubscription] = mapped_column(
+        Enum(
+            InboxSubscription,
+            values_callable=lambda subscriptions: [
+                item.value for item in subscriptions
+            ],
+            native_enum=False,
+            create_constraint=True,
+            name="ck_inbox_subscription",
+        )
     )
+    event_id: Mapped[UUID] = mapped_column(nullable=False)
     event_type: Mapped[str] = mapped_column(nullable=False)
     event_version: Mapped[int] = mapped_column(
         nullable=False,
@@ -59,18 +67,19 @@ class InboxMessageModel(TimedBaseModel):
     )
 
     __table_args__ = (
+        UniqueConstraint(
+            "subscription", "event_id", name="uq_inbox_subscription_event"
+        ),
         Index(
-            "ix_inbox_active_queue",
+            "ix_inbox_subscription_queue",
+            subscription,
             event_created_at,
             id,
             source_context,
             aggregate_type,
             aggregate_id,
-            postgresql_where=status.in_((MessageStatus.PENDING, MessageStatus.PROCESSING)),
-        ),
-        Index(
-            "ix_inbox_event_id_processing",
-            "event_id",
-            postgresql_where=(status == MessageStatus.PROCESSING)
+            postgresql_where=status.in_(
+                (MessageStatus.PENDING, MessageStatus.PROCESSING)
+            ),
         ),
     )

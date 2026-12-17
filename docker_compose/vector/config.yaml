@@ -31,7 +31,7 @@ transforms:
           "event_id", "event_name", "aggregate_id", "aggregate_type",
           "aggregate_version", "message_id", "topic", "partition", "offset",
           "handler_name", "outcome", "observation_id",
-          "operation", "index", "document_id", "guild_discord_id", "channel_discord_id",
+          "operation", "subscription", "index", "document_id", "guild_discord_id", "channel_discord_id",
           "user_discord_id", "stage_instance_discord_id", "file_id",
           "message_discord_id", "error_type", "error_code", "http_status_code",
           "duration_ms", "batch_size"

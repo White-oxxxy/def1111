@@ -13,6 +13,7 @@ from structlog.contextvars import bound_contextvars, get_contextvars
 
 from src.application.handler_log import HandlerLogContext
 from src.infra.adapters.inbox_outbox.adapters import inbox, outbox
+from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.log.config import LoggingConfig
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.exception import LoggingConfigurationException
@@ -213,7 +214,10 @@ async def test_failed_flush_uses_context_after_the_row_expires(
         )
 
     with pytest.raises(SQLAlchemyError) as raised:
-        await adapter.get_next_pending()
+        if isinstance(adapter, inbox.SQLAlchemyInboxAdapter):
+            await adapter.get_next_pending(subscription=InboxSubscription.COMMAND)
+        else:
+            await adapter.get_next_pending()
 
     output = capsys.readouterr().out
     attributes = json.loads(output)["attributes"]
@@ -221,6 +225,10 @@ async def test_failed_flush_uses_context_after_the_row_expires(
     assert raised.value is error
     assert attributes["event_id"] == str(event.event_id)
     assert attributes["operation"] == f"{queue}.get_next_pending"
+    if queue == "inbox":
+        assert attributes["subscription"] == "command"
+    else:
+        assert "subscription" not in attributes
     assert attributes["error_type"] == "SQLAlchemyError"
     assert "private" not in output
     assert not get_contextvars()
