@@ -1,6 +1,7 @@
 from abc import ABC
 from copy import copy
 from dataclasses import dataclass, field
+from typing import Self
 from uuid import UUID
 
 from src.domain.aggregates.exception import (
@@ -44,7 +45,7 @@ class Aggregate(
     def rehydrate(
         cls, 
         events: list[DomainEvent],
-    ) -> Aggregate:
+    ) -> Self:
         if not events:
             
             raise RehydrateFromEmptyStreamException()
@@ -129,3 +130,7 @@ class Aggregate(
     @property
     def loaded_version(self) -> AggregateVersion:
         return self._loaded_version
+
+    @property
+    def current_version(self) -> AggregateVersion:
+        return self._version
