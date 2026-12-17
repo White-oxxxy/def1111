@@ -22,6 +22,12 @@ from src.application.command.reaction.observe_reaction_added.exception import (
 from src.application.command.reaction.record_reaction_snapshot.command import (
     RecordReactionSnapshotCommand,
 )
+from src.application.command.stage.change_stage_topic.command import (
+    ChangeStageTopicCommand,
+)
+from src.application.command.stage.change_stage_topic.exception import (
+    ChangeStageTopicCommandHandlerException,
+)
 from src.application.command.voice.observe_voice_state.command import (
     ObserveVoiceStateCommand,
 )
@@ -87,6 +93,21 @@ def test_empty_snapshot_is_explicit() -> None:
         reactions=frozenset(),
     )
     assert command.reactions == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("stage_id", "topic"), [("0", "Topic"), ("invalid", "Topic"), ("5", " ")]
+)
+def test_stage_requires_valid_id_and_topic(stage_id: str, topic: str) -> None:
+    with pytest.raises(ChangeStageTopicCommandHandlerException):
+        ChangeStageTopicCommand(
+            observation_id=uuid4(),
+            guild_id="1",
+            channel_id="2",
+            observed_at=datetime.now(UTC),
+            stage_instance_id=stage_id,
+            topic=topic,
+        )
 
 
 def test_connected_voice_requires_flags() -> None:

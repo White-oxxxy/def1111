@@ -30,6 +30,9 @@ from src.application.command.reaction.observe_reaction_removed.handler import (
 from src.application.command.reaction.record_reaction_snapshot.handler import (
     RecordReactionSnapshotCommandHandler,
 )
+from src.application.command.stage.change_stage_topic.handler import (
+    ChangeStageTopicCommandHandler,
+)
 from src.application.command.stage.discover_stage_instance.handler import (
     DiscoverStageInstanceCommandHandler,
 )
@@ -106,5 +109,9 @@ class CommandsProvider(Provider):
     )
     observe_stage_started = provide(
         ObserveStageStartedCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    change_stage_topic = provide(
+        ChangeStageTopicCommandHandler,
         scope=Scope.REQUEST,
     )
