@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Iterator
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
@@ -33,8 +34,22 @@ def cockroach_url() -> Iterator[str]:
 
 
 @pytest.fixture
-async def session(cockroach_url: str) -> AsyncIterator[AsyncSession]:
-    schema = f"test_{uuid4().hex}"
+def database_tables() -> list[Table]:
+    return BaseModel.metadata.sorted_tables
+
+
+@pytest.fixture
+def database_schema() -> str:
+    return f"test_{uuid4().hex}"
+
+
+@pytest.fixture
+async def session(
+    cockroach_url: str,
+    database_tables: list[Table],
+    database_schema: str,
+) -> AsyncIterator[AsyncSession]:
+    schema = database_schema
     engine = create_async_engine(
         cockroach_url,
         connect_args={
@@ -49,7 +64,11 @@ async def session(cockroach_url: str) -> AsyncIterator[AsyncSession]:
 
         try:
             async with engine.begin() as connection:
-                await connection.run_sync(BaseModel.metadata.create_all)
+                await connection.run_sync(
+                    BaseModel.metadata.create_all,
+                    tables=database_tables,
+                    checkfirst=False,
+                )
 
             async with AsyncSession(engine) as db_session:
                 yield db_session

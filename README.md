@@ -45,7 +45,7 @@ uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"
 
 ## Тесты
 
-Нужны Python 3.15 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Каждый тест БД работает в отдельной схеме.
+Нужны Python 3.15 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Тесты CockroachDB работают в отдельных схемах.
 
 | Команда | Что запускает |
 | --- | --- |
