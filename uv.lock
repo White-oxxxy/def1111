@@ -1,6 +1,6 @@
 version = 1
 revision = 5
-requires-python = ">=3.15"
+requires-python = "==3.15.1"
 resolution-markers = [
     "platform_python_implementation != 'PyPy'",
     "platform_python_implementation == 'PyPy'",
@@ -458,7 +458,7 @@ wheels = [
 ]
 
 [[package]]
-name = "def1111"
+name = "discord-analytics"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

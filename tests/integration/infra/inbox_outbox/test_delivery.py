@@ -107,7 +107,7 @@ async def test_processors_with_kafka(
     kafka: KafkaSettings, processors: Processors
 ) -> None:
     await processors.enqueue()
-    topic = "def1111.processors-test"
+    topic = "discord-analytics.processors-test"
     config = {"url": kafka.registry}
     result: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
     broker = KafkaBroker(kafka.bootstrap)

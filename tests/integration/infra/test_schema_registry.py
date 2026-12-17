@@ -15,7 +15,7 @@ async def test_real_registry_contracts(
     kafka: KafkaSettings,
 ) -> None:
     config = {"url": kafka.registry}
-    topic = "def1111.contracts-test"
+    topic = "discord-analytics.contracts-test"
     async with (
         AsyncSchemaRegistryClient(config) as writer,
         AsyncSchemaRegistryClient(config) as reader,

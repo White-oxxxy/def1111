@@ -15,7 +15,7 @@ from tests.fixtures.kafka import KafkaSettings
 
 
 async def test_round_trip(kafka: KafkaSettings) -> None:
-    topic = "def1111.registry-test"
+    topic = "discord-analytics.registry-test"
     event = EventDeletedIntegrationEvent(
         aggregate_id="123", aggregate_version=42, deleted_event_id=uuid7_native()
     )

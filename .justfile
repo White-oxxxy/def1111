@@ -40,7 +40,7 @@ vector-down:
     @{{ infra }} --profile logging ps -aq vector | while read -r container; do docker stop "$container"; done
 
 run-logs:
-    bash -o pipefail -c 'LOG_FORMAT=json uv run --locked def1111 | just vector'
+    bash -o pipefail -c 'LOG_FORMAT=json uv run --locked discord-analytics | just vector'
 
 cockroach:
     {{ infra }} up -d --wait cockroach

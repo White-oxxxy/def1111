@@ -29,8 +29,8 @@
 
 | Команда | Результат |
 | --- | --- |
-| `LOG_FORMAT=console uv run --locked def1111` | Читаемый вывод в терминале |
-| `uv run --locked def1111` | JSON в stdout по умолчанию |
+| `LOG_FORMAT=console uv run --locked discord-analytics` | Читаемый вывод в терминале |
+| `uv run --locked discord-analytics` | JSON в stdout по умолчанию |
 | `just run-logs` | Отправка тестовой записи через [Vector](docker_compose/vector/config.yaml) в Kafka |
 | `just vector` | Чтение JSON из stdin до закрытия потока |
 
@@ -73,7 +73,7 @@ uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"
 
 ## Тесты
 
-Нужны Python 3.15 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Тесты CockroachDB работают в отдельных схемах.
+Нужны Python 3.15.1 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Тесты CockroachDB работают в отдельных схемах.
 
 | Команда | Что запускает |
 | --- | --- |

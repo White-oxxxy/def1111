@@ -1,9 +1,9 @@
 [project]
-name = "def1111"
+name = "discord-analytics"
 version = "0.1.0"
-description = "Add your description here"
+description = "Сервис аналитики активности на серверах Discord"
 readme = "README.md"
-requires-python = ">=3.15"
+requires-python = "==3.15.1"
 dependencies = [
     "adaptix>=3.0.0b13",
     "aiobotocore>=3",
@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [project.scripts]
-def1111 = "src.main:main"
+discord-analytics = "src.main:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
