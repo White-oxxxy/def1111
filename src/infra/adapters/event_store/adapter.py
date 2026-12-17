@@ -115,11 +115,24 @@ class SQLAlchemyEventStoreAdapter(EventStore):
 
         return AggregateVersion(version)
 
-    async def load(self, aggregate_id: EntityIdValue) -> list[DomainEvent]:
+    async def load(
+        self,
+        aggregate_id: EntityIdValue,
+        *,
+        through_version: AggregateVersion | None = None,
+    ) -> list[DomainEvent]:
         with LogContext(
             operation="event_store.load",
             aggregate_id=aggregate_id.value,
         ):
+            join_condition = (
+                DomainEventModel.aggregate_id == AggregateStreamModel.aggregate_id
+            )
+            if through_version is not None:
+                join_condition &= (
+                    DomainEventModel.aggregate_version <= through_version.value
+                )
+
             statement = (
                 select(
                     AggregateStreamModel.current_version,
@@ -127,7 +140,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
                     AggregateStreamModel.stream_key,
                     DomainEventModel,
                 )
-                .outerjoin(DomainEventModel)
+                .outerjoin(DomainEventModel, join_condition)
                 .where(AggregateStreamModel.aggregate_id == aggregate_id.value)
                 .order_by(DomainEventModel.aggregate_version)
             )
@@ -137,6 +150,9 @@ class SQLAlchemyEventStoreAdapter(EventStore):
                 raise StreamNotFoundException()
 
             version, aggregate_type, stream_key, _ = rows[0]
+            if through_version is not None:
+                version = min(version, through_version.value)
+
             events: list[DomainEvent] = []
 
             for _, _, _, row in rows:

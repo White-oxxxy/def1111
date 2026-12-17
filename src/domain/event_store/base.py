@@ -107,7 +107,12 @@ class EventStore(ABC):
         raise NotImplementedError()
 
     @abstractmethod
-    async def load(self, aggregate_id: EntityIdValue) -> list[DomainEvent]:
+    async def load(
+        self,
+        aggregate_id: EntityIdValue,
+        *,
+        through_version: AggregateVersion | None = None,
+    ) -> list[DomainEvent]:
         raise NotImplementedError()
 
     @abstractmethod

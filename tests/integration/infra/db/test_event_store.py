@@ -63,7 +63,9 @@ async def test_stream_identity(store: EventStore) -> None:
     assert await store.get_current_agg_version(stream_id) == AggregateVersion.initial()
 
     for key in (
-        StreamKey(aggregate_type=AggregateType.REACTIONS, guild_id="11", entity_id="44"),
+        StreamKey(
+            aggregate_type=AggregateType.REACTIONS, guild_id="11", entity_id="44"
+        ),
         StreamKey(aggregate_type=AggregateType.MESSAGE, guild_id="22", entity_id="44"),
     ):
         assert await store.get_or_create_stream(key) != stream_id
@@ -97,7 +99,9 @@ async def test_save_activity(
     await session.commit()
 
     assert await store.load(event.aggregate_id) == [event]
-    assert await session.scalar(select(DomainEventModel.observation_id)) == observation_id
+    assert (
+        await session.scalar(select(DomainEventModel.observation_id)) == observation_id
+    )
 
 
 async def test_rehydrate_and_detect_missing_version(
@@ -118,6 +122,7 @@ async def test_rehydrate_and_detect_missing_version(
 
     history = await store.load(stream_id)
     assert history == [created, deleted]
+    assert await store.load(stream_id, through_version=AggregateVersion(1)) == [created]
     restored = MessageAggregate.rehydrate(history)
     assert restored.loaded_version == AggregateVersion(2)
     assert restored.deleted_at == message.deleted_at
@@ -127,6 +132,9 @@ async def test_rehydrate_and_detect_missing_version(
     )
     with pytest.raises(CorruptedStreamException):
         await store.load(stream_id)
+
+    with pytest.raises(CorruptedStreamException):
+        await store.load(stream_id, through_version=AggregateVersion(1))
 
 
 async def test_invalid_batch_leaves_version_unchanged(store: EventStore) -> None:
@@ -138,12 +146,16 @@ async def test_invalid_batch_leaves_version_unchanged(store: EventStore) -> None
     deleted.aggregate_version = AggregateVersion(2)
 
     with pytest.raises(InvalidEventBatchException):
-        await store.save([created, deleted], expected_version=AggregateVersion.initial())
+        await store.save(
+            [created, deleted], expected_version=AggregateVersion.initial()
+        )
 
     deleted.aggregate_id = stream_id
     deleted.aggregate_version = AggregateVersion(3)
     with pytest.raises(InvalidEventBatchException):
-        await store.save([created, deleted], expected_version=AggregateVersion.initial())
+        await store.save(
+            [created, deleted], expected_version=AggregateVersion.initial()
+        )
 
     reaction = make_event(ReactionAddedDomainEvent)
     reaction.aggregate_id = stream_id
