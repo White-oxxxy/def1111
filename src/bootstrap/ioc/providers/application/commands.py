@@ -30,6 +30,9 @@ from src.application.command.reaction.observe_reaction_removed.handler import (
 from src.application.command.reaction.record_reaction_snapshot.handler import (
     RecordReactionSnapshotCommandHandler,
 )
+from src.application.command.voice.interrupt_voice_observation.handler import (
+    InterruptVoiceObservationCommandHandler,
+)
 from src.application.command.voice.observe_voice_state.handler import (
     ObserveVoiceStateCommandHandler,
 )
@@ -78,5 +81,9 @@ class CommandsProvider(Provider):
     )
     observe_voice_state = provide(
         ObserveVoiceStateCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    interrupt_voice_observation = provide(
+        InterruptVoiceObservationCommandHandler,
         scope=Scope.REQUEST,
     )
