@@ -46,7 +46,7 @@ from src.application.command.voice.reconcile_voice_state.command import (
 from src.application.command.voice.reconcile_voice_state.exception import (
     ReconcileVoiceStateCommandHandlerException,
 )
-from src.application.ports.media_storage.port import MediaFile
+from src.application.ports.media_storage.metadata import MediaUpload
 from src.application.ports.media_storage.reference import MediaReference
 from src.domain.event.reaction import ReactionAddedDomainEvent
 from tests.factories.events import make_event
@@ -141,8 +141,14 @@ def test_connected_voice_requires_flags() -> None:
 def test_media_requires_known_source() -> None:
     with pytest.raises(InvalidMediaException):
         StoreMessageMediaCommand(
-            reference=MediaReference(
-                guild_id="1", message_id="2", source="unknown", media_id="3"
+            observation_id=uuid4(),
+            upload=MediaUpload(
+                capture_id=uuid4(),
+                reference=MediaReference(
+                    guild_id="1", message_id="2", source="unknown", media_id="3"
+                ),
+                content_type="image/gif",
+                size_bytes=5,
+                checksum="0" * 64,
             ),
-            media=MediaFile(data=b"image", content_type="image/gif"),
         )

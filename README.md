@@ -59,9 +59,15 @@ uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"
 
 Для работы с медиа укажите имя существующего бакета в `S3_BUCKET` и регион в `AWS_DEFAULT_REGION`. Для S3-совместимого сервиса можно задать `S3_ENDPOINT_URL`. Клиент использует стандартные источники учётных данных AWS, включая профиль, роль или переменные `AWS_ACCESS_KEY_ID` и `AWS_SECRET_ACCESS_KEY`.
 
+Для [процессора загрузки](src/infra/adapters/media_files/processor.py) задайте `COLLECTOR_MEDIA_URL` с базовым путём к файлам Collector. Адаптер выполняет `GET {COLLECTOR_MEDIA_URL}/{capture_id}` и ожидает байты файла с исходным `Content-Type`. При наличии `COLLECTOR_MEDIA_TOKEN` он передаёт Bearer-токен. Хранилище должно поддерживать условное создание объекта с `If-None-Match: *`.
+
+По умолчанию процессор захватывает задачу на 120 секунд (`MEDIA_UPLOAD_LEASE_SECONDS`) и делает до 6 попыток (`MEDIA_UPLOAD_MAX_ATTEMPTS`). Начальная и максимальная задержки задаются в секундах через `MEDIA_UPLOAD_RETRY_SECONDS` и `MEDIA_UPLOAD_MAX_RETRY_SECONDS`. Обработчик `MediaStaged` регистрирует задачу в `media_files`. Запуск фоновых процессов пока не подключён.
+
 ## CockroachDB
 
 Для подключения через SQLAlchemy используйте диалект `cockroachdb+asyncpg`. Для существующих таблиц Inbox и Outbox перед обновлением примените [миграцию версии контракта](migrations/001_event_version.sql), затем [индексы активных очередей](migrations/002_active_queues.sql).
+
+Для существующей таблицы `media_files` в Analytics примените [миграцию 003](migrations/003_media_uploads.sql). Старые записи попадут в очередь после получения соответствующего `MediaStaged` с идентификатором копии Collector.
 
 ## Тесты
 

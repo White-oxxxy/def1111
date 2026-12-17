@@ -24,5 +24,6 @@ services:
       TEST_S3_ENDPOINT_URL: http://s3:5000
     volumes:
       - ../tests:/app/tests:ro
+      - ../migrations:/app/migrations:ro
       - ../pyproject.toml:/app/pyproject.toml:ro
     command: ["python", "-m", "pytest", "-p", "no:cacheprovider", "-v", "tests"]

@@ -35,17 +35,6 @@ class InvalidMediaException(StoreMessageMediaCommandHandlerException):
     slots=True,
     eq=False,
 )
-class MediaNotAttachedException(StoreMessageMediaCommandHandlerException):
-    @property
-    def message(self) -> str:
-        return "Media does not belong to an active message"
-
-
-@dataclass(
-    frozen=True,
-    slots=True,
-    eq=False,
-)
 class MediaFileConflictException(StoreMessageMediaCommandHandlerException):
     @property
     def message(self) -> str:
