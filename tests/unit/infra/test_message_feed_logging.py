@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.application.ports.message_feed.exception import MessageFeedException
-from src.application.ports.message_feed.query import MessageFeedQuery
-from src.application.ports.message_feed.read_model import MessageReadModel
+from src.application.ports.readers.message_feed.exception import MessageFeedException
+from src.application.ports.readers.message_feed.query import MessageFeedQuery
+from src.application.ports.readers.message_feed.read_model import MessageReadModel
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.adapters.elasticsearch.exception import (
     ElasticsearchException,

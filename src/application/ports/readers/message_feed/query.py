@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from src.application.ports.message_feed.exception import (
+from src.application.ports.readers.message_feed.exception import (
     InvalidMessageFeedQueryException,
 )
-from src.application.ports.message_feed.read_model import MessageCursor
+from src.application.ports.readers.message_feed.read_model import MessageCursor
 
 
 @dataclass(

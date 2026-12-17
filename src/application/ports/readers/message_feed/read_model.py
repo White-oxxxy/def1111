@@ -2,10 +2,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from src.application.ports.message_feed.exception import (
+from src.application.ports.readers.message_feed.exception import (
     InvalidMessageProjectionException,
 )
-from src.application.ports.reader.read_model import BaseReadModel
+from src.application.ports.readers.read_model import BaseReadModel
 
 
 @dataclass(

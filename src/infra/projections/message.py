@@ -2,9 +2,9 @@ import logging
 from dataclasses import dataclass
 from typing import override
 
-from src.application.ports.message_feed.exception import MessageFeedException
-from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
-from src.application.ports.message_feed.read_model import MessageReadModel
+from src.application.ports.readers.message_feed.exception import MessageFeedException
+from src.application.ports.readers.message_feed.projection_writer import MessageProjectionWriter
+from src.application.ports.readers.message_feed.read_model import MessageReadModel
 from src.infra.adapters.elasticsearch.adapter import (
     ElasticsearchAdapter,
     ElasticsearchDocument,

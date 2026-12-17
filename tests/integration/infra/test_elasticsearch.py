@@ -5,10 +5,15 @@ import pytest
 from dishka import AsyncContainer
 from elasticsearch import AsyncElasticsearch
 
-from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
-from src.application.ports.message_feed.query import MessageFeedQuery
-from src.application.ports.message_feed.read_model import MessageMedia, MessageReadModel
-from src.application.ports.message_feed.reader import MessageFeedReader
+from src.application.ports.readers.message_feed.projection_writer import (
+    MessageProjectionWriter,
+)
+from src.application.ports.readers.message_feed.query import MessageFeedQuery
+from src.application.ports.readers.message_feed.read_model import (
+    MessageMedia,
+    MessageReadModel,
+)
+from src.application.ports.readers.message_feed.reader import MessageFeedReader
 from src.infra.adapters.elasticsearch.adapter import (
     ElasticsearchAdapter,
     ElasticsearchDocument,

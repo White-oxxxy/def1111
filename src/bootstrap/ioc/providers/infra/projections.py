@@ -2,7 +2,7 @@ import os
 
 from dishka import Provider, Scope, provide
 
-from src.application.ports.message_feed.projection_writer import MessageProjectionWriter
+from src.application.ports.readers.message_feed.projection_writer import MessageProjectionWriter
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.convertors.message import MessageDocumentConvertor
 from src.infra.projections.message import (

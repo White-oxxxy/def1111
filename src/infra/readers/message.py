@@ -3,10 +3,10 @@ from dataclasses import dataclass
 from datetime import UTC
 from typing import override
 
-from src.application.ports.message_feed.exception import MessageFeedException
-from src.application.ports.message_feed.query import MessageFeedQuery
-from src.application.ports.message_feed.read_model import MessageCursor, MessagePage
-from src.application.ports.message_feed.reader import MessageFeedReader
+from src.application.ports.readers.message_feed.exception import MessageFeedException
+from src.application.ports.readers.message_feed.query import MessageFeedQuery
+from src.application.ports.readers.message_feed.read_model import MessageCursor, MessagePage
+from src.application.ports.readers.message_feed.reader import MessageFeedReader
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.adapters.elasticsearch.exception import ElasticsearchException
 from src.infra.adapters.log.constants import LogType

@@ -5,10 +5,10 @@ from typing import cast
 from adaptix import Retort, dumper
 from adaptix.load_error import LoadError
 
-from src.application.ports.message_feed.exception import (
+from src.application.ports.readers.message_feed.exception import (
     InvalidMessageProjectionException,
 )
-from src.application.ports.message_feed.read_model import MessageReadModel
+from src.application.ports.readers.message_feed.read_model import MessageReadModel
 
 
 class MessageDocumentConvertor:

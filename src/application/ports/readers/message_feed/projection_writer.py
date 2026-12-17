@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from src.application.ports.message_feed.read_model import MessageReadModel
+from src.application.ports.readers.message_feed.read_model import MessageReadModel
 
 
 class MessageProjectionWriter(ABC):

@@ -1,6 +1,6 @@
 from dishka import Provider, Scope, provide
 
-from src.application.ports.message_feed.reader import MessageFeedReader
+from src.application.ports.readers.message_feed.reader import MessageFeedReader
 from src.infra.readers.message import ElasticsearchMessageFeedReader
 
 
