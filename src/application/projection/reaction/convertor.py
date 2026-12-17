@@ -3,6 +3,7 @@ from src.application.ports.readers.reaction.read_model import (
     MessageReactions,
     ReactionEvent,
 )
+from src.application.projection.reaction.exception import ReactionProjectionException
 from src.domain.aggregates.reaction.base import MessageReactionAggregate
 from src.domain.event.reaction import (
     EmojiReactionsClearedDomainEvent,
@@ -13,7 +14,6 @@ from src.domain.event.reaction import (
     ReactionsClearedDomainEvent,
     ReactionStateSnapshotRecordedDomainEvent,
 )
-from src.infra.projections.exception import ProjectionException
 
 
 class ReactionEventConvertor:
@@ -39,7 +39,7 @@ class ReactionEventConvertor:
             case MessageReactionClosedDomainEvent():
                 action = "CLOSE"
             case _:
-                raise ProjectionException()
+                raise ReactionProjectionException()
 
         return ReactionEvent(
             event_id=event.id,

@@ -1,130 +1,88 @@
-import logging
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from src.application.projection.coordinator import (
+    ProjectionCoordinator,
+    ProjectionNotification,
+)
+from src.application.projection.exception import InvalidProjectionNotificationException
+from src.domain.event_store.base import AggregateType, StreamKey
+from src.domain.event_store.exception import InvalidStreamKeyException
+from src.domain.values.aggregate import AggregateVersion
+from src.domain.values.entity import EntityIdValue
 from src.infra.adapters.inbox_outbox.exception.inbox import (
     InboxMessageRejectedException,
 )
-from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.events import event_log_context
-from src.infra.adapters.message_broker.integration_events.activity import (
-    ActivityIntegrationEvent,
-)
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
 )
-from src.infra.db.convertors.domain_event import DomainEventModelConvertor
-from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
-from src.infra.db.models.event_store import AggregateStreamModel, DomainEventModel
-from src.infra.db.models.projection import ProjectionOffsetModel
-from src.infra.projections.analytics import AnalyticsProjectionWriter
-from src.infra.projections.exception import IncompleteStreamException
-
-logger = logging.getLogger(__name__)
+from src.infra.adapters.message_broker.integration_events.message import (
+    MessageIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.reaction import (
+    ReactionIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.stage import (
+    StageInstanceIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.voice import (
+    VoiceIntegrationEvent,
+)
 
 
 @dataclass
 class AnalyticsProjectionHandler:
-    _session: AsyncSession
-    _convertor: DomainEventModelConvertor
-    _writer: AnalyticsProjectionWriter
+    _coordinator: ProjectionCoordinator
 
-    async def __call__(self, event: BaseIntegrationEvent) -> None:
+    @staticmethod
+    def _notification(event: BaseIntegrationEvent) -> ProjectionNotification:
+        match event:
+            case MessageIntegrationEvent():
+                aggregate_type = AggregateType.MESSAGE
+                entity_id = event.message_discord_id
+            case ReactionIntegrationEvent():
+                aggregate_type = AggregateType.REACTIONS
+                entity_id = event.message_discord_id
+            case VoiceIntegrationEvent():
+                aggregate_type = AggregateType.VOICE
+                entity_id = event.user_discord_id
+            case StageInstanceIntegrationEvent():
+                aggregate_type = AggregateType.STAGE
+                entity_id = event.stage_instance_discord_id
+            case _:
+                raise InboxMessageRejectedException(event_id=event.event_id)
+
         if (
-            not isinstance(event, ActivityIntegrationEvent)
-            or event.source_context != "Analytics"
-            or event.aggregate_version is None
-            or event.aggregate_version < 0
+            event.source_context != "Analytics"
+            or event.aggregate_type != aggregate_type.value
+            or not isinstance(event.aggregate_id, str)
+            or type(event.aggregate_version) is not int
+            or event.aggregate_version < 1
         ):
             raise InboxMessageRejectedException(event_id=event.event_id)
 
         try:
-            aggregate_id = UUID(event.aggregate_id)
+            return ProjectionNotification(
+                event_id=event.event_id,
+                event_type=event.event_type,
+                aggregate_id=EntityIdValue(UUID(event.aggregate_id)),
+                version=AggregateVersion(event.aggregate_version),
+                stream_key=StreamKey(
+                    aggregate_type=aggregate_type,
+                    guild_id=event.guild_discord_id,
+                    entity_id=entity_id,
+                ),
+            )
 
-        except ValueError as err:
+        except (ValueError, InvalidStreamKeyException) as err:
             raise InboxMessageRejectedException(event_id=event.event_id) from err
 
-        version = event.aggregate_version
-        extra = {
-            "event_id": event.event_id,
-            "aggregate_id": event.aggregate_id,
-            "aggregate_version": version,
-            "log_type": LogType.DEV,
-        }
-        with event_log_context(
-            event,
-            operation="projection.handle",
-            guild_discord_id=event.guild_discord_id,
-        ):
-            stream = await self._session.get(AggregateStreamModel, aggregate_id)
+    async def __call__(self, event: BaseIntegrationEvent) -> None:
+        with event_log_context(event, operation="projection.handle"):
+            notification = self._notification(event)
+            try:
+                await self._coordinator.handle(notification)
 
-            if stream is None or stream.current_version < version:
-                raise IncompleteStreamException()
-
-            guild_id, _ = AggregateStreamModelConvertor.from_orm(stream).stream_key
-
-            if (
-                stream.aggregate_type != event.aggregate_type
-                or guild_id != event.guild_discord_id
-            ):
-                raise InboxMessageRejectedException(event_id=event.event_id)
-
-            offset = await self._session.get(
-                ProjectionOffsetModel,
-                ("analytics", 1, aggregate_id),
-                with_for_update=True,
-            )
-            last_version = offset.last_version if offset is not None else -1
-
-            if last_version >= version:
-                logger.debug(
-                    msg="Analytics projection: stream already processed",
-                    extra=extra,
-                )
-
-                return
-
-            rows = (
-                await self._session.scalars(
-                    select(DomainEventModel)
-                    .where(
-                        DomainEventModel.aggregate_id == aggregate_id,
-                        DomainEventModel.aggregate_version <= version,
-                    )
-                    .order_by(DomainEventModel.aggregate_version)
-                )
-            ).all()
-
-            if not rows or rows[-1].aggregate_version != version:
-                raise IncompleteStreamException()
-
-            if (
-                rows[-1].event_id != event.event_id
-                or rows[-1].event_type != event.event_type
-            ):
-                raise InboxMessageRejectedException(event_id=event.event_id)
-
-            events = [self._convertor.from_orm(row) for row in rows]
-            await self._writer.save(events, last_version=last_version)
-
-            if offset is None:
-                self._session.add(
-                    ProjectionOffsetModel(
-                        projection="analytics",
-                        generation=1,
-                        aggregate_id=aggregate_id,
-                        last_version=version,
-                    )
-                )
-            else:
-                offset.last_version = version
-
-            await self._session.flush()
-
-            logger.debug(
-                msg="Analytics projection: stream indexed",
-                extra=extra,
-            )
+            except InvalidProjectionNotificationException as err:
+                raise InboxMessageRejectedException(event_id=event.event_id) from err

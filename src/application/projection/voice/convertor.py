@@ -5,6 +5,7 @@ from src.application.ports.readers.voice_activity.read_model import (
     VoiceSession,
     VoiceStateSegment,
 )
+from src.application.projection.voice.exception import VoiceProjectionException
 from src.domain.event.base import DomainEvent
 from src.domain.event.voice import (
     ConnectedVoiceStateRecordedDomainEvent,
@@ -12,7 +13,6 @@ from src.domain.event.voice import (
     VoiceFlagsChangedDomainEvent,
     VoiceStateRecordedDomainEvent,
 )
-from src.infra.projections.exception import ProjectionException
 
 
 class VoiceIntervalConvertor:
@@ -28,14 +28,14 @@ class VoiceIntervalConvertor:
 
         for event in events:
             if not isinstance(event, VoiceDomainEvent):
-                raise ProjectionException()
+                raise VoiceProjectionException()
 
             version = event.aggregate_version.value
             flags_changed = isinstance(event, VoiceFlagsChangedDomainEvent)
 
             if segment is not None:
                 if event.observed_at < segment.start_at:
-                    raise ProjectionException()
+                    raise VoiceProjectionException()
 
                 if version > last_version:
                     yield replace(segment, end_at=event.observed_at)
@@ -77,7 +77,7 @@ class VoiceIntervalConvertor:
                 )
 
             if session is None or session.channel_id != event.channel_discord_id.value:
-                raise ProjectionException()
+                raise VoiceProjectionException()
 
             segment_version = version
             segment = VoiceStateSegment(

@@ -1,9 +1,9 @@
 import pytest
 
+from src.application.projection.activity import ActivityEventConvertor
+from src.application.projection.reaction.convertor import ReactionEventConvertor
 from src.domain.aggregates.reaction.base import MessageReactionAggregate
 from src.domain.event import reaction
-from src.infra.convertors.activity import ActivityEventConvertor
-from src.infra.convertors.reaction import ReactionEventConvertor
 from tests.factories.events import make_event
 
 

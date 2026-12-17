@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.ports.media_storage.reference import MediaReference
 from src.application.ports.readers.media_gallery.exception import MediaGalleryException
+from src.application.projection.exception import IncompleteStreamException
+from src.application.projection.message.handler import MessageProjectionHandler
 from src.domain.event.activity import ActivityDomainEvent
 from src.domain.event.message import (
     MessageCreatedDomainEvent,
@@ -41,8 +43,6 @@ from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
 from src.infra.db.models.event_store import AggregateStreamModel
 from src.infra.db.models.inbox import InboxMessageModel
 from src.infra.db.models.projection import ProjectionOffsetModel
-from src.infra.projections.analytics import AnalyticsProjectionWriter
-from src.infra.projections.exception import IncompleteStreamException
 from src.infra.projections.handler import AnalyticsProjectionHandler
 from src.infra.projections.indices import AnalyticsIndex
 from tests.factories.events import make_event
@@ -69,10 +69,12 @@ async def enqueue(
 
 async def retry_pending(processor: InboxProcessor) -> MessageStatus:
     async with timeout(5):
-        while (status := await processor.process_next()) is None:
-            await sleep(0.05)
+        while True:
+            status = await processor.process_next()
+            if status is not None:
+                return status
 
-        return status
+            await sleep(0.05)
 
 
 async def test_retry_after_indexing(
@@ -165,8 +167,9 @@ async def test_replay_missing_versions_and_stale_delivery(
 
         assert await processor.process_next() == MessageStatus.PROCESSED
 
-    writer = await container.get(AnalyticsProjectionWriter)
-    await writer.save([created])
+        messages = await request.get(MessageProjectionHandler)
+        await messages.handle([created])
+
     client = await container.get(AsyncElasticsearch)
 
     async def get(index: AnalyticsIndex, key: object):

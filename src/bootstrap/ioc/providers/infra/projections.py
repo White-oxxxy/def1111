@@ -26,7 +26,6 @@ from src.infra.adapters.projection_offsets.adapter import SQLAlchemyProjectionOf
 from src.infra.convertors.analytics import AnalyticsDocumentConvertor
 from src.infra.convertors.message import MessageDocumentConvertor
 from src.infra.projections.activity import ElasticsearchActivityTimelineProjectionWriter
-from src.infra.projections.analytics import AnalyticsProjectionWriter
 from src.infra.projections.handler import AnalyticsProjectionHandler
 from src.infra.projections.indices import AnalyticsIndices
 from src.infra.projections.media import ElasticsearchMediaGalleryProjectionWriter
@@ -69,8 +68,6 @@ class ProjectionsProvider(Provider):
         await writer.ensure_index()
 
         return writer
-
-    analytics_writer = provide(AnalyticsProjectionWriter, scope=Scope.APP)
 
     @provide(scope=Scope.APP)
     def analytics_indices(self) -> AnalyticsIndices:

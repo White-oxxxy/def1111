@@ -2,6 +2,7 @@ from src.application.ports.readers.activity_timeline.read_model import (
     ActivityEvent,
     ActivityParticipant,
 )
+from src.application.projection.exception import ProjectionException
 from src.domain.event.activity import ActivityDomainEvent
 from src.domain.event.message import (
     MessageDeletedDomainEvent,
@@ -22,7 +23,6 @@ from src.domain.event.voice import (
     VoiceDomainEvent,
     VoiceStateRecordedDomainEvent,
 )
-from src.infra.projections.exception import ProjectionException
 
 
 class ActivityEventConvertor:

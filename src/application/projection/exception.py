@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from src.infra.exception import InfraException
+from src.application.exception import ApplicationException
 
 
 @dataclass(
@@ -8,7 +8,7 @@ from src.infra.exception import InfraException
     slots=True,
     eq=False,
 )
-class ProjectionException(InfraException):
+class ProjectionException(ApplicationException):
     @property
     def message(self) -> str:
         return "Cannot build analytics projection"
@@ -26,3 +26,14 @@ class IncompleteStreamException(ProjectionException):
     @property
     def message(self) -> str:
         return "Projection requires a complete event stream"
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class InvalidProjectionNotificationException(ProjectionException):
+    @property
+    def message(self) -> str:
+        return "Notification does not match the stored event"

@@ -42,7 +42,7 @@
 
 Подключение задают `ELASTICSEARCH_URL` (по умолчанию `http://127.0.0.1:9200`) и необязательный `ELASTICSEARCH_API_KEY`. Для ленты используется `ELASTICSEARCH_MESSAGE_INDEX` (`analytics-messages-v1`), для остальных проекций — `ELASTICSEARCH_ANALYTICS_PREFIX` (`analytics`). Локальный контейнер работает без авторизации.
 
-Ридеры доступны в `Scope.REQUEST` Dishka. Перед запуском чтения получите `AnalyticsProjectionWriter` в процессе записи, чтобы создать недостающие индексы. Данные попадают в поиск после refresh. Для [статистики](src/application/ports/readers/statistics/reader.py) нужны поддержка Point in Time и скрипты Painless. В запросах с голосовыми метриками укажите подтверждённое время `data_as_of`.
+Ридеры доступны в `Scope.REQUEST` Dishka. При создании [AnalyticsProjectionHandler](src/infra/projections/handler.py) в `Scope.REQUEST` с сессией Inbox провайдеры записи создают недостающие индексы. Данные попадают в поиск после refresh. Для [статистики](src/application/ports/readers/statistics/reader.py) нужны поддержка Point in Time и скрипты Painless. В запросах с голосовыми метриками укажите подтверждённое время `data_as_of`.
 
 ## Protobuf
 

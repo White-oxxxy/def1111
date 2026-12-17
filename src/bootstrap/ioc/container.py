@@ -1,6 +1,9 @@
 from dishka import AsyncContainer, make_async_container
 
 from src.bootstrap.ioc.providers.application.commands import CommandsProvider
+from src.bootstrap.ioc.providers.application.projections import (
+    ProjectionHandlersProvider,
+)
 from src.bootstrap.ioc.providers.infra.convertors import (
     ConvertorsProvider,
 )
@@ -29,6 +32,7 @@ def create_container() -> AsyncContainer:
         MediaFilesProvider(),
         MediaSourceProvider(),
         CommandsProvider(),
+        ProjectionHandlersProvider(),
         ProjectionsProvider(),
         ReadersProvider(),
         S3Provider(),

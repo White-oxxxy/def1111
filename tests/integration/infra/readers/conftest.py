@@ -4,7 +4,8 @@ import pytest
 from dishka import AsyncContainer
 from elasticsearch import AsyncElasticsearch
 
-from src.infra.projections.analytics import AnalyticsProjectionWriter
+from src.application.projection.base import ProjectionHandler
+from src.domain.event_store.base import AggregateType
 from src.infra.projections.indices import AnalyticsIndex
 
 
@@ -13,9 +14,8 @@ async def readers(
     analytics_prefix: str,
     container: AsyncContainer,
 ) -> AsyncIterator[AsyncContainer]:
-    await container.get(AnalyticsProjectionWriter)
-
     async with container() as request:
+        await request.get(dict[AggregateType, ProjectionHandler])
         yield request
 
 

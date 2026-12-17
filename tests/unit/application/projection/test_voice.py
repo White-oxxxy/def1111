@@ -4,6 +4,7 @@ from src.application.ports.readers.voice_activity.read_model import (
     VoiceSession,
     VoiceStateSegment,
 )
+from src.application.projection.voice.convertor import VoiceIntervalConvertor
 from src.domain.event.voice import (
     VoiceChannelJoinedDomainEvent,
     VoiceChannelObservationInterruptedDomainEvent,
@@ -12,7 +13,6 @@ from src.domain.event.voice import (
 )
 from src.domain.values.aggregate import AggregateVersion
 from src.domain.values.voice.base import VoiceFlagsValue
-from src.infra.convertors.voice import VoiceIntervalConvertor
 from tests.factories.events import make_event
 
 

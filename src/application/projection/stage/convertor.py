@@ -1,6 +1,6 @@
 from src.application.ports.readers.stage_instance.read_model import StageInstance
+from src.application.projection.stage.exception import StageProjectionException
 from src.domain.aggregates.stage.base import StageInstanceAggregate
-from src.infra.projections.exception import ProjectionException
 
 
 class StageInstanceConvertor:
@@ -11,7 +11,7 @@ class StageInstanceConvertor:
             or not aggregate.stage_instance_discord_id
             or not aggregate.channel_discord_id
         ):
-            raise ProjectionException()
+            raise StageProjectionException()
 
         return StageInstance(
             guild_id=aggregate.guild_discord_id.value,

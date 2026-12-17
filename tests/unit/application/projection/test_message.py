@@ -3,14 +3,14 @@ from datetime import timedelta
 import pytest
 
 from src.application.ports.media_storage.reference import MediaReference
+from src.application.projection.message.convertor import MessageReadModelConvertor
+from src.application.projection.message.gallery import MessageGalleryConvertor
 from src.domain.aggregates.message.base import MessageAggregate
 from src.domain.event.message import (
     MessageCreatedDomainEvent,
     MessageDeletedDomainEvent,
 )
 from src.domain.values.message.base import MessageContentValue, MessageTextValue
-from src.infra.convertors.media import MessageGalleryConvertor
-from src.infra.convertors.message import MessageReadModelConvertor
 from tests.factories.events import make_event
 
 

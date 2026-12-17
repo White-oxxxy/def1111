@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 from dishka import AsyncContainer
 
+from src.application.projection.activity import ActivityEventConvertor
 from src.domain.aggregates.base import Aggregate
 from src.domain.aggregates.message.base import MessageAggregate
 from src.domain.aggregates.reaction.base import MessageReactionAggregate
@@ -18,7 +19,6 @@ from src.domain.event.stage import StageInstanceStartedDomainEvent
 from src.domain.event.voice import VoiceChannelJoinedDomainEvent
 from src.domain.event_store.exception import EventNotRegisteredException
 from src.domain.values.aggregate import AggregateVersion
-from src.infra.convertors.activity import ActivityEventConvertor
 from src.infra.db.convertors.contracts import (
     ACTIVITY_EVENTS,
     create_domain_event_type_map,
