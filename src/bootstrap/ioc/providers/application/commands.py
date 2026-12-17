@@ -36,6 +36,9 @@ from src.application.command.stage.change_stage_topic.handler import (
 from src.application.command.stage.discover_stage_instance.handler import (
     DiscoverStageInstanceCommandHandler,
 )
+from src.application.command.stage.end_stage_instance.handler import (
+    EndStageInstanceCommandHandler,
+)
 from src.application.command.stage.observe_stage_started.handler import (
     ObserveStageStartedCommandHandler,
 )
@@ -113,5 +116,9 @@ class CommandsProvider(Provider):
     )
     change_stage_topic = provide(
         ChangeStageTopicCommandHandler,
+        scope=Scope.REQUEST,
+    )
+    end_stage_instance = provide(
+        EndStageInstanceCommandHandler,
         scope=Scope.REQUEST,
     )
