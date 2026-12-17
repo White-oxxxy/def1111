@@ -4,6 +4,8 @@ compose := if path_exists(".dev.env") == "true" { "docker compose --env-file .de
 services := compose + " -f docker_compose/compose.yaml"
 
 infrastructure := env("DISCORD_INFRASTRUCTURE", "../discord-infrastructure")
+contracts := env("DISCORD_CONTRACTS", "../discord-contracts")
+protobuf := "src/infra/adapters/message_broker/protobuf"
 
 default:
     @just --list
@@ -56,6 +58,25 @@ unit:
 
 contract:
     uv run --locked pytest tests/contract
+
+check-contracts:
+    just --justfile "{{ contracts }}/.justfile" build
+    diff -u "{{ protobuf }}/events.lock" "{{ contracts }}/dist/events.lock"
+    cmp "{{ protobuf }}/events.pb" "{{ contracts }}/dist/events.pb"
+    just contract
+
+[script('bash', '-eu')]
+update-contracts:
+    just --justfile "{{ contracts }}/.justfile" check "{{ justfile_directory() }}/{{ protobuf }}"
+    target="{{ protobuf }}"
+    backup=$(mktemp -d)
+    cp "$target/events.pb" "$target/events.lock" "$backup/"
+    trap 'mv "$backup/events.pb" "$backup/events.lock" "$target/"; rmdir "$backup"' EXIT
+    cp "{{ contracts }}/dist/events.pb" "{{ contracts }}/dist/events.lock" "$target/"
+    just contract
+    trap - EXIT
+    rm "$backup/events.pb" "$backup/events.lock"
+    rmdir "$backup"
 
 integration:
     uv run --locked pytest tests/integration

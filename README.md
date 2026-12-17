@@ -42,14 +42,17 @@
 
 ## Protobuf
 
-Для интеграционных событий Kafka используются только [Protobuf-схемы событий](src/infra/adapters/message_broker/protobuf/v1/). Старые сообщения в формате JSON не поддерживаются. В Inbox и Outbox данные по-прежнему хранятся в JSON.
+Исходники схем Kafka и каталог событий находятся в [discord-contracts](https://github.com/White-oxxxy/discord-contracts). Analytics использует готовый [дескриптор](src/infra/adapters/message_broker/protobuf/events.pb). В [events.lock](src/infra/adapters/message_broker/protobuf/events.lock) зафиксированы версия сборки, SHA-256 и каталог. Для сборки, запуска и тестов сервиса достаточно этих файлов. Компилятор Protobuf и соседний репозиторий нужны только при обновлении или сверке с исходниками.
 
-После изменения `.proto` пересоберите `events.pb` и добавьте его в тот же коммит.
+| Команда | Назначение |
+| --- | --- |
+| `just contract` | Автономно проверить дескриптор, регистрацию событий и сериализацию с тестовым реестром |
+| `just check-contracts` | Сравнить оба файла с выбранной ревизией исходников и выполнить `just contract` |
+| `just update-contracts` | Проверить совместимость с установленной версией, обновить оба файла и выполнить `just contract`. При ошибке тестов восстановить прежние файлы |
 
-```sh
-root=src/infra/adapters/message_broker/protobuf
-uv run --locked protoc -I "$root" --descriptor_set_out="$root/events.pb" "$root"/v*/*.proto
-```
+Для сверки или обновления выберите нужную ревизию в `../discord-contracts`. Другой путь можно указать в `DISCORD_CONTRACTS`. После обновления добавьте `events.pb` и `events.lock` в один коммит вместе с изменениями адаптеров.
+
+[Карта событий](src/infra/adapters/inbox_outbox/convertors/contracts.py) определяет входящие и исходящие типы Analytics. Кодек получает классы сообщений из дескриптора при выполнении. Inbox и Outbox сохраняют данные в JSON.
 
 ## Хранение медиа
 

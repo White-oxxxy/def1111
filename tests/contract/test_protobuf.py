@@ -1,11 +1,12 @@
-import subprocess
-import sys
-from dataclasses import replace
+from dataclasses import fields, replace
+from hashlib import sha256
 from pathlib import Path
+from typing import TypedDict
 from uuid import uuid4
 
 import pytest
 from google.protobuf.descriptor_pb2 import FileDescriptorSet
+from msgspec import toml
 
 from src.domain.event.base import DomainEvent
 from src.domain.event.message import MessageCreatedDomainEvent
@@ -53,6 +54,18 @@ from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCode
 from tests.factories.events import make_event
 
 
+class ContractManifest(TypedDict):
+    sha256: str
+    version: str
+    events: dict[str, dict[str, dict[str, str]]]
+
+
+@pytest.fixture
+def manifest() -> ContractManifest:
+    path = Path(protobuf_convertor.__file__).with_name("events.lock")
+    return toml.decode(path.read_bytes(), type=ContractManifest)
+
+
 @pytest.mark.parametrize(
     ("domain_type", "contract"),
     [
@@ -96,22 +109,47 @@ async def test_contract_round_trip(
     ]
 
 
-def test_all_protobuf_events_are_registered() -> None:
-    descriptor_path = Path(protobuf_convertor.__file__).with_name("events.pb")
-    descriptors = FileDescriptorSet.FromString(descriptor_path.read_bytes())
+def test_pinned_contracts(manifest: ContractManifest) -> None:
+    data = Path(protobuf_convertor.__file__).with_name("events.pb").read_bytes()
+    assert sha256(data).hexdigest() == manifest["sha256"]
     declared = {
-        message.name
-        for schema in descriptors.file
-        if schema.package == "discord.events.v1"
+        f"{schema.package}.{message.name}"
+        for schema in FileDescriptorSet.FromString(data).file
         for message in schema.message_type
         if message.name.endswith("IntegrationEvent")
     }
-    registered = {
-        contract.__name__ for contract in create_integration_event_type_map().values()
+    assert declared == {
+        f"discord.events.{version}.{name}"
+        for version, events in manifest["events"].items()
+        for name in events
     }
 
-    assert len(declared) == 24
-    assert registered == declared
+
+def test_analytics_event_registration(manifest: ContractManifest) -> None:
+    contracts = create_integration_event_type_map()
+    published: set[tuple[str, str]] = set()
+    for contract in contracts.values():
+        defaults = {field.name: field.default for field in fields(contract)}
+        version = defaults["event_version"]
+        assert type(version) is int and version > 0
+        identity = manifest["events"][f"v{version}"][contract.__name__]
+        assert identity == {
+            key: defaults[key]
+            for key in ("source_context", "event_type", "aggregate_type")
+        }
+        assert (
+            contracts.get(identity["source_context"], identity["event_type"], version)
+            is contract
+        )
+        if contracts.can_publish(contract):
+            published.add((f"v{version}", contract.__name__))
+
+    assert published == {
+        (version, name)
+        for version, events in manifest["events"].items()
+        for name, identity in events.items()
+        if identity["source_context"] in ("Analytics", "Core")
+    }
 
 
 async def test_media_transfer_contracts(
@@ -154,23 +192,7 @@ async def test_media_transfer_contracts(
     )
     assert reader.to_event(reader.to_message(stored)) == stored
     with pytest.raises(IntegrationEventNotRegisteredException):
-        reader.to_message(staged)
-
-
-def test_compiled_protobuf_contracts_are_current(tmp_path: Path) -> None:
-    root = Path(protobuf_convertor.__file__).parent
-    sources = sorted(root.glob("v*/*.proto"))
-    output = tmp_path / "events.pb"
-    subprocess.run(
-        [
-            Path(sys.executable).with_name("protoc"),
-            f"-I{root}",
-            f"--descriptor_set_out={output}",
-            *sources,
-        ],
-        check=True,
-    )
-    assert output.read_bytes() == (root / "events.pb").read_bytes()
+        _ = reader.to_message(staged)
 
 
 async def test_protobuf_field_presence(
