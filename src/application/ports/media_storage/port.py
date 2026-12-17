@@ -1,5 +1,17 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from hashlib import sha256
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
+class MediaFileMetadata:
+    content_type: str
+    size_bytes: int
+    checksum: str
 
 
 @dataclass(
@@ -11,9 +23,20 @@ class MediaFile:
     data: bytes = field(repr=False)
     content_type: str
 
+    @property
+    def metadata(self) -> MediaFileMetadata:
+        return MediaFileMetadata(
+            content_type=self.content_type,
+            size_bytes=len(self.data),
+            checksum=sha256(self.data).hexdigest(),
+        )
+
 
 @dataclass
 class MediaStorage(ABC):
+    @abstractmethod
+    async def inspect(self, key: str) -> MediaFileMetadata | None: ...
+
     @abstractmethod
     async def upload(
         self,

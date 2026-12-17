@@ -24,7 +24,11 @@ async def test_upload_and_delete(
         await storage.upload(KEY, MEDIA)
         await storage.delete(KEY)
     client.put_object.assert_awaited_once_with(
-        Bucket="media", Key=KEY, Body=MEDIA.data, ContentType=MEDIA.content_type
+        Bucket="media",
+        Key=KEY,
+        Body=MEDIA.data,
+        ContentType=MEDIA.content_type,
+        IfNoneMatch="*",
     )
     client.delete_object.assert_awaited_once_with(Bucket="media", Key=KEY)
     assert "private content" not in str(vars(caplog.records[0]))

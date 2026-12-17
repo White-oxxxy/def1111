@@ -2,14 +2,22 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import override
 
 from aiohttp import ClientError as HttpClientError
 from botocore.exceptions import BotoCoreError, ClientError
 from types_aiobotocore_s3.client import S3Client
 
-from src.application.ports.media_storage.exception import MediaNotFoundException
-from src.application.ports.media_storage.port import MediaFile, MediaStorage
+from src.application.ports.media_storage.exception import (
+    MediaAlreadyExistsException,
+    MediaNotFoundException,
+)
+from src.application.ports.media_storage.port import (
+    MediaFile,
+    MediaFileMetadata,
+    MediaStorage,
+)
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.context import LogContext
 from src.infra.adapters.s3.exception import InvalidS3UrlLifetimeException, S3Exception
@@ -41,6 +49,9 @@ class S3MediaStorageAdapter(MediaStorage):
                 if isinstance(err, ClientError):
                     code = err.response.get("Error", {}).get("Code", code)
 
+                if operation == "upload" and code in ("PreconditionFailed", "412"):
+                    raise MediaAlreadyExistsException() from err
+
                 logger.error(
                     msg="S3: media operation failed",
                     extra={
@@ -61,6 +72,34 @@ class S3MediaStorageAdapter(MediaStorage):
                 )
 
     @override
+    async def inspect(self, key: str) -> MediaFileMetadata | None:
+        async with self._operation("inspect", key):
+            try:
+                response = await self._client.get_object(
+                    Bucket=self._settings.bucket,
+                    Key=key,
+                )
+
+            except ClientError as err:
+                if err.response.get("Error", {}).get("Code") == "NoSuchKey":
+                    return None
+
+                raise
+
+            digest = sha256()
+            size = 0
+            async with response["Body"] as body:
+                while chunk := await body.read(1024 * 1024):
+                    size += len(chunk)
+                    digest.update(chunk)
+
+            return MediaFileMetadata(
+                content_type=response.get("ContentType", "application/octet-stream"),
+                size_bytes=size,
+                checksum=digest.hexdigest(),
+            )
+
+    @override
     async def upload(
         self,
         key: str,
@@ -72,6 +111,7 @@ class S3MediaStorageAdapter(MediaStorage):
                 Key=key,
                 Body=media.data,
                 ContentType=media.content_type,
+                IfNoneMatch="*",
             )
 
     @override

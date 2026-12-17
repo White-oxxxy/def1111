@@ -26,3 +26,14 @@ class MediaNotFoundException(MediaStorageException):
     @property
     def message(self) -> str:
         return "Media file not found"
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class MediaAlreadyExistsException(MediaStorageException):
+    @property
+    def message(self) -> str:
+        return "Media object already exists"
