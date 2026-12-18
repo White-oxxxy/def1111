@@ -80,6 +80,14 @@ docker compose -f docker_compose/app.yaml -f docker_compose/messaging.yaml confi
 
 ## Protobuf
 
+Сборка 1.4.0 содержит 14 контрактов наблюдений Collector версии 1 для всех 17 команд наблюдений. [Обработчик голоса](src/infra/adapters/observations/voice.py) различает изменение состояния, сверку и разрыв наблюдения. [Обработчик Stage](src/infra/adapters/observations/stage.py) различает запуск, обнаружение идущего эфира, обновление темы и завершение.
+
+[Обработчик реакций](src/infra/adapters/observations/reaction.py) принимает добавление, снятие, очистку всех реакций или одного эмодзи и полный снимок активных реакций. Для снимка обязательны `source=reconciliation`, `complete=true` и уникальные ключи реакций.
+
+Четыре контракта описывают сообщения. [Обработчик Inbox](src/infra/adapters/observations/message.py) принимает создание через Gateway и снимок из истории (`message.observed`), правку (`message.updated`), одиночное и массовое удаление (`message.deleted` и `messages.bulk_deleted`). Все типы сообщений сервера учитываются, включая системные. При первом подключении записи ленты в существующий индекс добавляются недостающие поля `message_type` и `author_is_bot`. Для этого роли записи нужны права на изменение маппинга. Старые документы читаются без этих признаков.
+
+[Мапперы Inbox и Outbox](src/infra/adapters/inbox_outbox/mappers.py) проверяют тип и версию контракта, а для Outbox также разрешение на публикацию. [MessageCommandFactory](src/infra/adapters/observations/factory.py) передаёт событие [валидатору](src/infra/adapters/observations/validator.py) и выбирает метод [конвертора Adaptix](src/infra/adapters/observations/convertor.py).
+
 Исходники схем Kafka и каталог событий находятся в [discord-contracts](https://github.com/White-oxxxy/discord-contracts). Analytics использует готовый [дескриптор](src/infra/adapters/message_broker/protobuf/events.pb). В [events.lock](src/infra/adapters/message_broker/protobuf/events.lock) зафиксированы версия сборки, SHA-256 и каталог. Для сборки, запуска и тестов сервиса достаточно этих файлов. Компилятор Protobuf и соседний репозиторий нужны только при обновлении или сверке с исходниками.
 
 | Команда | Назначение |
