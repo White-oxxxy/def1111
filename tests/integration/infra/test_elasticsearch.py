@@ -112,6 +112,7 @@ async def test_generic_index(container: AsyncContainer, message_index: str) -> N
         size=0,
         aggregations={"total": {"sum": {"field": "score"}}},
     )
+    assert "aggregations" in result
     assert result["aggregations"]["total"]["value"] == 13
     assert await adapter.delete(index, "b")
     assert not await adapter.delete(index, "b")

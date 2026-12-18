@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -80,6 +80,7 @@ class AnalyticsAggregations:
         filters: list[Filter],
         sources: list[Filter],
         *,
+        key_type: type[str | int] = str,
         metrics: Filter | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         composite: Filter = {"size": _BUCKET_SIZE, "sources": sources}
@@ -98,6 +99,8 @@ class AnalyticsAggregations:
             buckets = groups["buckets"]
 
             for bucket in buckets:
+                if any(type(value) is not key_type for value in bucket["key"].values()):
+                    raise InvalidAnalyticsDocumentException()
                 yield bucket
 
             after = groups.get("after_key")
@@ -186,11 +189,15 @@ class AnalyticsAggregations:
             },
         )
 
-        return {
-            bucket["key"][field]: timedelta(microseconds=bucket["duration"]["value"])
-            async for bucket in buckets
-            if bucket["duration"]["value"] > 0
-        }
+        durations: dict[str, timedelta] = {}
+        async for bucket in buckets:
+            if "duration" not in bucket:
+                raise InvalidAnalyticsDocumentException()
+            duration = bucket["duration"]["value"]
+            if duration > 0:
+                durations[bucket["key"][field]] = timedelta(microseconds=duration)
+
+        return durations
 
     async def voice_boundaries(self, query: StatisticsQuery) -> dict[int, int]:
         changes: dict[int, int] = {}
@@ -209,6 +216,7 @@ class AnalyticsAggregations:
                         }
                     }
                 ],
+                key_type=int,
             )
 
             async for bucket in buckets:
@@ -229,7 +237,7 @@ class AnalyticsReports:
         self,
         operation: str,
         query: StatisticsQuery | EmojiTopQuery,
-    ) -> AsyncIterator[AnalyticsAggregations]:
+    ) -> AsyncGenerator[AnalyticsAggregations]:
         with reading(operation, query, StatisticsException):
             indices = [self._indices[AnalyticsIndex.REACTION_HISTORY]]
 

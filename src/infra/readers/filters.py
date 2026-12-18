@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.application.ports.readers.query import AnalyticsScope, PageCursor, PeriodQuery
+from src.infra.adapters.elasticsearch.exception import ElasticsearchException
 
 type Filter = dict[str, Any]
 
@@ -69,7 +70,15 @@ def search_after(cursor: PageCursor | None) -> list[int | str] | None:
     return [cursor.timestamp_ns, cursor.document_id]
 
 
+def cursor_values(hit: dict[str, Any]) -> tuple[int, str]:
+    match hit.get("sort"):
+        case [int() as timestamp, str() as identity] if type(timestamp) is int:
+            return timestamp, identity
+        case _:
+            raise ElasticsearchException()
+
+
 def page_cursor(hit: dict[str, Any]) -> PageCursor:
-    timestamp, identity = hit["sort"]
+    timestamp, identity = cursor_values(hit)
 
     return PageCursor(timestamp_ns=timestamp, document_id=identity)

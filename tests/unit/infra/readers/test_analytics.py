@@ -112,6 +112,37 @@ async def test_reader_log_and_error_translation(
         assert private_value not in str(vars(row))
 
 
+@pytest.mark.parametrize("sort", [[], [123], ["123", "id"], [True, "id"], [123, 456]])
+async def test_reader_rejects_invalid_cursor(sort: list[int | str]) -> None:
+    adapter = AsyncMock(spec=ElasticsearchAdapter)
+    reader = ElasticsearchActivityTimelineReader(
+        adapter, AnalyticsIndices("analytics"), AnalyticsDocumentConvertor()
+    )
+    query = ActivityTimelineQuery(guild_discord_id="g", start=START, end=END, limit=1)
+    adapter.search.return_value = {
+        "hits": {"hits": [{"_source": {}, "sort": sort}, {"_source": {}}]}
+    }
+
+    with pytest.raises(ActivityTimelineException) as cause:
+        await reader.read(query)
+    assert isinstance(cause.value.__cause__, ElasticsearchException)
+
+
+async def test_missing_voice_duration_fails_report() -> None:
+    adapter = AsyncMock(spec=ElasticsearchAdapter)
+    reports = AnalyticsReports(
+        adapter, AnalyticsIndices("analytics"), MessageIndex("messages")
+    )
+    query = StatisticsQuery(guild_discord_id="g", start=START, end=END, data_as_of=END)
+    bucket = {"key": {"user_id": "user"}, "doc_count": 1}
+    adapter.search.return_value = {"aggregations": {"groups": {"buckets": [bucket]}}}
+
+    with pytest.raises(StatisticsException) as cause:
+        async with reports.open("voice", query) as aggregations:
+            await aggregations.voice_durations(query)
+    assert isinstance(cause.value.__cause__, InvalidAnalyticsDocumentException)
+
+
 async def test_projection_retry_and_log(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, logger="src.infra.projections.base")
     adapter = AsyncMock(spec=ElasticsearchAdapter)

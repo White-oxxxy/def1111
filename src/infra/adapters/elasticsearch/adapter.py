@@ -2,7 +2,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
-from typing import Any
+from typing import Any, override
 
 from elasticsearch import (
     ApiError,
@@ -40,6 +40,7 @@ class _ElasticsearchOperation(LogContext):
             **context,
         }
 
+    @override
     def __exit__(
         self,
         error_type: type[BaseException] | None,
@@ -260,7 +261,7 @@ class ElasticsearchAdapter:
         query: Mapping[str, Any],
         size: int = 10,
         sort: Sequence[Mapping[str, Any]] | None = None,
-        search_after: Sequence[Any] | None = None,
+        search_after: Sequence[int | str] | None = None,
         aggregations: Mapping[str, Any] | None = None,
         snapshot: ElasticsearchSnapshot | None = None,
     ) -> dict[str, Any]:

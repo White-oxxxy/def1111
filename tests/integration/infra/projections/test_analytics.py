@@ -1,5 +1,6 @@
 from asyncio import sleep, timeout
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from dishka import AsyncContainer
@@ -181,7 +182,7 @@ async def test_replay_missing_versions_and_stale_delivery(
 
     client = await container.get(AsyncElasticsearch)
 
-    async def get(index: AnalyticsIndex, key: object):
+    async def get(index: AnalyticsIndex, key: object) -> dict[str, Any]:
         return (
             await client.get(index=index.index_name(analytics_prefix).name, id=str(key))
         )["_source"]
@@ -273,10 +274,10 @@ async def test_partial_failure_keeps_previous_offset(
     ] is None
 
 
+@pytest.mark.usefixtures("analytics_prefix")
 async def test_missing_event_keeps_inbox_pending(
     processors: Processors,
     container: AsyncContainer,
-    analytics_prefix: str,
     message_index: str,
 ) -> None:
     created = make_event(MessageCreatedDomainEvent)

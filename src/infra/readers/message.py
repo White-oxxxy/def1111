@@ -16,6 +16,7 @@ from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.context import LogContext
 from src.infra.convertors.message import MessageDocumentConvertor
 from src.infra.projections.message import MessageIndex
+from src.infra.readers.filters import cursor_values
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +73,15 @@ class ElasticsearchMessageFeedReader(MessageFeedReader):
                     else None,
                     size=query.limit + 1,
                 )
+                hits = response["hits"]["hits"]
+                cursor = None
+
+                if len(hits) > query.limit:
+                    timestamp, message_id = cursor_values(hits[query.limit - 1])
+                    cursor = MessageCursor(
+                        sent_at_ns=timestamp,
+                        message_discord_id=message_id,
+                    )
 
             except ElasticsearchException as err:
                 logger.error(
@@ -83,16 +93,6 @@ class ElasticsearchMessageFeedReader(MessageFeedReader):
                 )
 
                 raise MessageFeedException() from err
-
-            hits = response["hits"]["hits"]
-            cursor = None
-
-            if len(hits) > query.limit:
-                timestamp, message_id = hits[query.limit - 1]["sort"]
-                cursor = MessageCursor(
-                    sent_at_ns=timestamp,
-                    message_discord_id=message_id,
-                )
 
             try:
                 messages = tuple(

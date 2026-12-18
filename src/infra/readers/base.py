@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -25,7 +25,7 @@ def reading(
     operation: str,
     query: AnalyticsScope,
     error: type[AnalyticsException],
-) -> Iterator[None]:
+) -> Generator[None]:
     channels = query.channel_discord_ids
     extra = {
         "operation": operation,
