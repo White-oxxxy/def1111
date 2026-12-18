@@ -10,10 +10,11 @@ from src.application.ports.event_bus import EventBus
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.event.base import DomainEvent
 from src.domain.event_store.base import EventStore, StreamKey
+from src.domain.validators.values import non_blank
 
 
 def valid_id(value: object) -> bool:
-    return isinstance(value, str) and bool(value.strip())
+    return non_blank(value)
 
 
 def aware(value: object) -> bool:

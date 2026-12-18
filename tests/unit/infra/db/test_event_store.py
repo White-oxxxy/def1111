@@ -155,3 +155,23 @@ def test_invalid_stream_key(key: str) -> None:
     stream.stream_key = key
     with pytest.raises(ModelConversionException):
         AggregateStreamModelConvertor.from_orm(stream)
+
+
+def test_legacy_message_without_author_metadata(
+    event_models: DomainEventModelMapper,
+) -> None:
+    model = event_models.to_orm(make_event(MessageCreatedDomainEvent))
+    model.payload = {
+        "guild_discord_id": "legacy-guild",
+        "channel_discord_id": "22",
+        "message_discord_id": "33",
+        "observed_at": "2026-01-02T00:00:00+00:00",
+        "sent_at": "2026-01-01T00:00:00+00:00",
+        "content": {"text": "", "media": []},
+    }
+    restored = event_models.from_orm(model)
+    assert isinstance(restored, MessageCreatedDomainEvent)
+    assert restored.guild_discord_id.value == "legacy-guild"
+    assert restored.message_type is restored.author_is_bot is None
+    assert restored.content is not None and restored.content.text is not None
+    assert restored.content.text.value == "" and restored.content.media == ()

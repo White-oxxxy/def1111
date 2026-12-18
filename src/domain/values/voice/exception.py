@@ -9,7 +9,7 @@ from src.domain.values.exception import ValueObjectException
     slots=True,
     eq=False,
 )
-class VoiceValueObjectExcption(
+class VoiceValueObjectException(
     ValueObjectException,
     ABC,
 ):
@@ -19,3 +19,14 @@ class VoiceValueObjectExcption(
         message = "Voice value object exception!"
 
         return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class InvalidVoiceFlagsException(VoiceValueObjectException):
+    @property
+    def message(self) -> str:
+        return "Voice flags must be booleans"

@@ -1,11 +1,12 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TypedDict, override
+from typing import TypedDict
 
 from src.domain.values.base import CompositeValueObject
 from src.domain.values.entity import EntityIdValue
 from src.domain.values.guild import GuildDiscordIdValue
 from src.domain.values.user import UserDiscordIdValue
+from src.domain.values.voice.exception import InvalidVoiceFlagsException
 
 
 @dataclass(
@@ -19,9 +20,16 @@ class VoiceFlagsValue(CompositeValueObject):
     self_deafened: bool = False
     suppressed: bool = False
 
-    @override
-    def validate(self) -> None:
-        return
+    def __post_init__(self) -> None:
+        flags = (
+            self.muted,
+            self.deafened,
+            self.self_muted,
+            self.self_deafened,
+            self.suppressed,
+        )
+        if not all(isinstance(value, bool) for value in flags):
+            raise InvalidVoiceFlagsException()
 
 
 class VoiceEventContext(TypedDict):

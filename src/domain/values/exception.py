@@ -43,42 +43,6 @@ class EmptyValueException(ValueObjectException):
     eq=False,
     slots=True,
 )
-class ValueTooLongException(ValueObjectException):
-    _max_len: int
-    current_len: int
-
-    @property
-    def message(self) -> str:
-        message = (
-            f"Value too long! Current len {self.current_len}, max len {self._max_len}"
-        )
-
-        return message
-
-
-@dataclass(
-    frozen=True,
-    eq=False,
-    slots=True,
-)
-class ValueTooShortException(ValueObjectException):
-    _min_len: int
-    current_len: int
-
-    @property
-    def message(self) -> str:
-        message = (
-            f"Value too short! Current len {self.current_len}, min len {self._min_len}"
-        )
-
-        return message
-
-
-@dataclass(
-    frozen=True,
-    eq=False,
-    slots=True,
-)
 class InvalidNumberTypeException(ValueObjectException):
     @property
     def message(self) -> str:
@@ -112,36 +76,17 @@ class NotPositiveNumberException(ValueObjectException):
 
     @property
     def message(self) -> str:
-        message = f"Value must be positive! Got {self.value}"
+        message = f"Value must be non-negative! Got {self.value}"
 
         return message
 
 
 @dataclass(
     frozen=True,
-    eq=False,
     slots=True,
+    eq=False,
 )
-class UnsupportedCompositeValueTypeException(ValueObjectException):
+class InvalidValueTypeException(ValueObjectException):
     @property
     def message(self) -> str:
-        message = "Cannot create composite value object without fields!"
-
-        return message
-
-
-@dataclass(
-    frozen=True,
-    eq=False,
-    slots=True,
-)
-class UnsupportedSimpleValueTypeException(ValueObjectException):
-    class_name: str
-
-    @property
-    def message(self) -> str:
-        message = (
-            f"{self.class_name} must declare '_value' with a concrete runtime type"
-        )
-
-        return message
+        return "Unexpected value type"

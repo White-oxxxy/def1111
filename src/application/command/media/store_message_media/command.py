@@ -9,8 +9,8 @@ from src.application.command.media.store_message_media.exception import (
 from src.application.command.observation import valid_id
 from src.application.ports.media_storage.metadata import MediaUpload
 from src.application.ports.media_storage.reference import MediaReference
+from src.domain.validators.values import non_blank
 from src.domain.values.message.media import MessageMediaSource
-from src.domain.values.validators import non_blank
 
 
 @dataclass(

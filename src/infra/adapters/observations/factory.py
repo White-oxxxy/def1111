@@ -14,7 +14,7 @@ from src.application.command.message.observe_message_edited.command import (
 from src.application.command.message.observe_messages_bulk_deleted.command import (
     ObserveMessagesBulkDeletedCommand,
 )
-from src.domain.values.message.exception import MessageValueException
+from src.domain.values.exception import ValueObjectException
 from src.infra.adapters.inbox_outbox.exception.inbox import (
     InboxMessageRejectedException,
 )
@@ -66,7 +66,7 @@ class MessageCommandFactory:
                     raise InboxMessageRejectedException(event_id=event.event_id)
         except (
             CommandHandlerMessageException,
-            MessageValueException,
+            ValueObjectException,
             ValueError,
         ) as err:
             raise InboxMessageRejectedException(event_id=event.event_id) from err

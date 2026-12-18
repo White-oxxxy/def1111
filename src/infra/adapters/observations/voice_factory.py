@@ -10,6 +10,7 @@ from src.application.command.voice.observe_voice_state.command import (
 from src.application.command.voice.reconcile_voice_state.command import (
     ReconcileVoiceStateCommand,
 )
+from src.domain.values.exception import ValueObjectException
 from src.infra.adapters.inbox_outbox.exception.inbox import (
     InboxMessageRejectedException,
 )
@@ -51,5 +52,5 @@ class VoiceCommandFactory:
                     return self._convertor.from_interruption(event)
                 case _:
                     raise InboxMessageRejectedException(event_id=event.event_id)
-        except CommandHandlerVoiceException as err:
+        except (CommandHandlerVoiceException, ValueObjectException) as err:
             raise InboxMessageRejectedException(event_id=event.event_id) from err

@@ -16,7 +16,7 @@ from src.application.command.reaction.observe_reaction_removed.command import (
 from src.application.command.reaction.record_reaction_snapshot.command import (
     RecordReactionSnapshotCommand,
 )
-from src.domain.values.reaction.exception import ReactionValueException
+from src.domain.values.exception import ValueObjectException
 from src.infra.adapters.inbox_outbox.exception.inbox import (
     InboxMessageRejectedException,
 )
@@ -73,7 +73,7 @@ class ReactionCommandFactory:
                     raise InboxMessageRejectedException(event_id=event.event_id)
         except (
             CommandHandlerReactionException,
-            ReactionValueException,
+            ValueObjectException,
             ValueError,
         ) as err:
             raise InboxMessageRejectedException(event_id=event.event_id) from err

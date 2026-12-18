@@ -32,3 +32,14 @@ class UnexpectedEmojiTypeException(ReactionValueException):
         message = "Expected a custom emoji ID or a Unicode emoji"
 
         return message
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+    eq=False,
+)
+class InvalidReactionKeyException(ReactionValueException):
+    @property
+    def message(self) -> str:
+        return "Invalid reaction key"

@@ -1,11 +1,9 @@
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import override
 
-from src.domain.values.base import (
-    CompositeValueObject,
-    SimpleValueObject,
-)
+from src.domain.values.base import CompositeValueObject, StringValue
+from src.domain.values.discord_id import DiscordIdValue
+from src.domain.values.exception import InvalidValueTypeException
 from src.domain.values.message.exception import (
     UnsupportedMediaKindException,
     UnsupportedMediaSourceException,
@@ -29,12 +27,8 @@ class MessageMediaSource(StrEnum):
     slots=True,
     kw_only=True,
 )
-class MediaDiscordIdValue(SimpleValueObject[str]):
+class MediaDiscordIdValue(DiscordIdValue):
     _value: str
-
-    @override
-    def validate(self) -> None:
-        return super().validate()
 
 
 @dataclass(
@@ -42,12 +36,8 @@ class MediaDiscordIdValue(SimpleValueObject[str]):
     slots=True,
     kw_only=True,
 )
-class MediaUrlValue(SimpleValueObject[str]):
+class MediaUrlValue(StringValue):
     _value: str
-
-    @override
-    def validate(self) -> None:
-        return super().validate()
 
 
 @dataclass(
@@ -55,12 +45,8 @@ class MediaUrlValue(SimpleValueObject[str]):
     slots=True,
     kw_only=True,
 )
-class MediaFilenameDiscordValue(SimpleValueObject[str]):
+class MediaFilenameDiscordValue(StringValue):
     _value: str
-
-    @override
-    def validate(self) -> None:
-        return super().validate()
 
 
 @dataclass(
@@ -68,12 +54,8 @@ class MediaFilenameDiscordValue(SimpleValueObject[str]):
     slots=True,
     kw_only=True,
 )
-class MediaContentTypeValue(SimpleValueObject[str]):
+class MediaContentTypeValue(StringValue):
     _value: str
-
-    @override
-    def validate(self) -> None:
-        return super().validate()
 
 
 @dataclass(
@@ -89,9 +71,9 @@ class MessageMediaValue(CompositeValueObject):
     filename: MediaFilenameDiscordValue | None = None
     content_type: MediaContentTypeValue | None = None
 
-    @override
-    def validate(self) -> None:
-        self.media_discord_id.validate()
+    def __post_init__(self) -> None:
+        if not isinstance(self.media_discord_id, MediaDiscordIdValue):
+            raise InvalidValueTypeException()
 
         if not isinstance(self.kind, MessageMediaKind):
             raise UnsupportedMediaKindException()
@@ -99,11 +81,15 @@ class MessageMediaValue(CompositeValueObject):
         if not isinstance(self.source, MessageMediaSource):
             raise UnsupportedMediaSourceException()
 
-        if self.url is not None:
-            self.url.validate()
+        if self.url is not None and not isinstance(self.url, MediaUrlValue):
+            raise InvalidValueTypeException()
 
-        if self.filename is not None:
-            self.filename.validate()
+        if self.filename is not None and not isinstance(
+            self.filename, MediaFilenameDiscordValue
+        ):
+            raise InvalidValueTypeException()
 
-        if self.content_type is not None:
-            self.content_type.validate()
+        if self.content_type is not None and not isinstance(
+            self.content_type, MediaContentTypeValue
+        ):
+            raise InvalidValueTypeException()

@@ -5,7 +5,7 @@ from src.application.command.stage.discover_stage_instance.exception import (
     InvalidObservationException,
 )
 from src.application.command.stage.observation import StageObservationCommand
-from src.domain.values.validators import non_blank
+from src.domain.validators.values import non_blank
 
 
 @dataclass(
