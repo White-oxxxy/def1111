@@ -26,7 +26,11 @@ _SECTIONS: dict[Process, tuple[str, ...]] = {
 }
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
 class Config:
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     cockroach: CockroachSettings | None = None

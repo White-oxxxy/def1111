@@ -8,7 +8,11 @@ from src.application.ports.readers.query import PageCursor
 class BaseReadModel(ABC): ...
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(
+    frozen=True,
+    slots=True,
+    kw_only=True,
+)
 class Page[T]:
     items: tuple[T, ...]
     next_cursor: PageCursor | None
