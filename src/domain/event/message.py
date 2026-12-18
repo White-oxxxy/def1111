@@ -30,6 +30,8 @@ class MessageOriginRecordedDomainEvent(MessageDomainEvent):
     content: MessageContentValue | None = None
     author_discord_id: UserDiscordIdValue | None = None
     webhook_discord_id: WebhookDiscordIdValue | None = None
+    message_type: int | None = None
+    author_is_bot: bool | None = None
 
 
 @dataclass(

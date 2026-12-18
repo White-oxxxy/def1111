@@ -62,6 +62,8 @@ def make_event[T: DomainEvent](event_type: type[T]) -> T:
         "message_discord_id": MessageDiscordIdValue("44"),
         "observed_at": now,
         "occurred_at": now - timedelta(seconds=1),
+        "message_type": 0,
+        "author_is_bot": None,
         "sent_at": now - timedelta(seconds=2),
         "edited_at": now,
         "content": MessageContentValue(text=MessageTextValue("Привет"), media=(media,)),

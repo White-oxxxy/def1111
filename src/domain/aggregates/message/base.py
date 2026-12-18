@@ -43,6 +43,8 @@ class MessageAggregate(ActivityAggregate):
     channel_discord_id: ChannelDiscordIdValue | None = None
     author_discord_id: UserDiscordIdValue | None = None
     webhook_discord_id: WebhookDiscordIdValue | None = None
+    message_type: int | None = None
+    author_is_bot: bool | None = None
     content: MessageContentValue | None = None
     deleted_at: datetime | None = None
     text_updated_at: datetime | None = None
@@ -69,7 +71,16 @@ class MessageAggregate(ActivityAggregate):
                 content_at,
             )
 
-            if not (fills_author or fills_webhook or updates_content):
+            fills_type = self.message_type is None and event.message_type is not None
+            fills_bot = self.author_is_bot is None and event.author_is_bot is not None
+
+            if not (
+                fills_author
+                or fills_webhook
+                or fills_type
+                or fills_bot
+                or updates_content
+            ):
                 return
 
         if isinstance(event, MessageDeletedDomainEvent) and self.deleted_at is not None:
@@ -171,22 +182,13 @@ class MessageAggregate(ActivityAggregate):
         self._validate_event(event)
 
         match event:
-            case MessageCreatedDomainEvent():
-                if self.sent_at is None:
-                    self.sent_at = event.sent_at
+            case MessageCreatedDomainEvent() | MessageDiscoveredInHistoryDomainEvent():
+                if self.message_type is None:
+                    self.message_type = event.message_type
 
-                if self.author_discord_id is None:
-                    self.author_discord_id = event.author_discord_id
+                if self.author_is_bot is None:
+                    self.author_is_bot = event.author_is_bot
 
-                if self.webhook_discord_id is None:
-                    self.webhook_discord_id = event.webhook_discord_id
-
-                self._update_content(
-                    event.content,
-                    event.edited_at or event.sent_at,
-                )
-
-            case MessageDiscoveredInHistoryDomainEvent():
                 if self.sent_at is None:
                     self.sent_at = event.sent_at
 

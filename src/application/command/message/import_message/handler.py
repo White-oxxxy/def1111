@@ -54,6 +54,8 @@ class ImportMessageCommandHandler(
                 webhook_discord_id=WebhookDiscordIdValue(command.webhook_id)
                 if command.webhook_id
                 else None,
+                message_type=command.message_type,
+                author_is_bot=command.author_is_bot,
                 sent_at=command.sent_at,
                 edited_at=command.edited_at,
             )

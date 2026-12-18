@@ -18,6 +18,8 @@ class MessageOriginCommand(ObservationCommand):
     edited_at: datetime | None = None
     author_id: str | None = None
     webhook_id: str | None = None
+    message_type: int | None = None
+    author_is_bot: bool | None = None
     content: MessageContentValue | None = field(default=None, repr=False)
 
     def _validate_origin(self, error: type[CommandHandlerException]) -> None:
