@@ -1,10 +1,13 @@
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from confluent_kafka.schema_registry._async.mock_schema_registry_client import (
     AsyncMockSchemaRegistryClient,
 )
+from dishka import AsyncContainer
 from faststream.confluent import KafkaBroker
 
 from src.domain.uuid7 import uuid7_native
@@ -12,7 +15,16 @@ from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
 from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
 )
+from src.infra.adapters.message_broker.integration_events.observation import (
+    MessageDeletionObservedIntegrationEvent,
+    MessageObservation,
+    MessageObservedIntegrationEvent,
+    MessagesBulkDeletionObservedIntegrationEvent,
+    MessageUpdateObservedIntegrationEvent,
+    ObservedContent,
+)
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
+from src.infra.adapters.observations.factory import MessageCommandFactory
 
 
 @pytest.fixture
@@ -38,3 +50,66 @@ def adapter(publish: AsyncMock, codec: SchemaRegistryCodec) -> FastStreamKafkaAd
     broker = KafkaBroker()
     broker.publish = publish
     return FastStreamKafkaAdapter(broker=broker, schema_registry=codec)
+
+
+@pytest.fixture
+def observation() -> MessageObservedIntegrationEvent:
+    observation_id = uuid4()
+    now = datetime.now(UTC)
+    return MessageObservedIntegrationEvent(
+        aggregate_id=str(observation_id),
+        observation_id=observation_id,
+        source="gateway",
+        guild_id="11",
+        channel_id="22",
+        message_id="18446744073709551615",
+        message_type=0,
+        observed_at=now,
+        sent_at=now - timedelta(days=1),
+        author_id="33",
+        author_is_bot=False,
+    )
+
+
+@pytest.fixture(params=["update", "delete", "bulk_delete"])
+def message_change(
+    request: pytest.FixtureRequest, observation: MessageObservedIntegrationEvent
+) -> MessageObservation:
+    if request.param == "update":
+        return MessageUpdateObservedIntegrationEvent(
+            aggregate_id=observation.aggregate_id,
+            observation_id=observation.observation_id,
+            source="gateway",
+            observed_at=observation.observed_at,
+            guild_id=observation.guild_id,
+            channel_id=observation.channel_id,
+            message_id=observation.message_id,
+            edited_at=observation.observed_at - timedelta(seconds=1),
+            author_id=observation.author_id,
+            content=ObservedContent(text=""),
+        )
+    if request.param == "delete":
+        return MessageDeletionObservedIntegrationEvent(
+            aggregate_id=observation.aggregate_id,
+            observation_id=observation.observation_id,
+            source="gateway",
+            observed_at=observation.observed_at,
+            guild_id=observation.guild_id,
+            channel_id=observation.channel_id,
+            message_id=observation.message_id,
+        )
+
+    return MessagesBulkDeletionObservedIntegrationEvent(
+        aggregate_id=observation.aggregate_id,
+        observation_id=observation.observation_id,
+        source="gateway",
+        observed_at=observation.observed_at,
+        guild_id=observation.guild_id,
+        channel_id=observation.channel_id,
+        message_ids=(observation.message_id, "22", "22"),
+    )
+
+
+@pytest.fixture
+async def message_command_factory(container: AsyncContainer) -> MessageCommandFactory:
+    return await container.get(MessageCommandFactory)

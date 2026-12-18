@@ -17,6 +17,7 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
 from src.infra.adapters.message_broker.integration_events import (
     core,
     media,
+    observation,
 )
 from src.infra.adapters.message_broker.integration_events import (
     message as message_events,
@@ -168,6 +169,12 @@ class IntegrationEventTypeMap:
 
 def create_integration_event_type_map() -> IntegrationEventTypeMap:
     contracts = IntegrationEventTypeMap()
+    contracts.register_incoming(observation.MessageObservedIntegrationEvent)
+    contracts.register_incoming(observation.MessageUpdateObservedIntegrationEvent)
+    contracts.register_incoming(observation.MessageDeletionObservedIntegrationEvent)
+    contracts.register_incoming(
+        observation.MessagesBulkDeletionObservedIntegrationEvent
+    )
     contracts.register_incoming(media.MediaStagedIntegrationEvent)
     contracts.register_outgoing(media.MediaStoredIntegrationEvent)
 

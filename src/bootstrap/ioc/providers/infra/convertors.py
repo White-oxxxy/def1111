@@ -21,6 +21,9 @@ from src.infra.adapters.inbox_outbox.mappers import (
     OutboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.validator import IntegrationEventValidator
+from src.infra.adapters.observations.convertor import MessageObservationConvertor
+from src.infra.adapters.observations.factory import MessageCommandFactory
+from src.infra.adapters.observations.validator import MessageObservationValidator
 from src.infra.convertors.analytics import AnalyticsDocumentConvertor
 from src.infra.convertors.message import MessageDocumentConvertor
 
@@ -30,6 +33,9 @@ class ConvertorsProvider(Provider):
     def event_type_map(self) -> IntegrationEventTypeMap:
         return create_integration_event_type_map()
 
+    message_validator = provide(MessageObservationValidator, scope=Scope.APP)
+    message_command_factory = provide(MessageCommandFactory, scope=Scope.APP)
+    message_observation = provide(MessageObservationConvertor, scope=Scope.APP)
     analytics_document = provide(AnalyticsDocumentConvertor, scope=Scope.APP)
     message_document = provide(MessageDocumentConvertor, scope=Scope.APP)
     domain_event = provide(DomainEventIntegrationEventConvertor, scope=Scope.APP)

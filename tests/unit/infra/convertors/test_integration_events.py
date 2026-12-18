@@ -10,6 +10,9 @@ from src.infra.adapters.inbox_outbox.convertors.contracts import IntegrationEven
 from src.infra.adapters.inbox_outbox.convertors.domain import (
     DomainEventIntegrationEventConvertor,
 )
+from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
+    OutboxMessageIntegrationEventConvertor,
+)
 from src.infra.adapters.inbox_outbox.exception.convertor import ConvertorException
 from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventAlreadyRegisteredException,
@@ -25,6 +28,9 @@ from src.infra.adapters.message_broker.integration_events.base import (
 )
 from src.infra.adapters.message_broker.integration_events.message import (
     MessageCreatedIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.observation import (
+    MessageObservedIntegrationEvent,
 )
 from src.infra.adapters.message_broker.integration_events.reaction import (
     ReactionStateSnapshotRecordedIntegrationEvent,
@@ -173,3 +179,14 @@ def test_incoming_contracts_do_not_change_domain_publication() -> None:
         contracts.get_by_domain(MessageCreatedDomainEvent)
         is MessageCreatedIntegrationEvent
     )
+
+
+def test_outbox_rejects_collector_in_both_directions(
+    outgoing: OutboxEventMapper, observation: MessageObservedIntegrationEvent
+) -> None:
+    with pytest.raises(IntegrationEventNotRegisteredException):
+        outgoing.to_message(observation)
+
+    row = OutboxMessageIntegrationEventConvertor.to_message(observation)
+    with pytest.raises(IntegrationEventNotRegisteredException):
+        outgoing.to_event(row)
