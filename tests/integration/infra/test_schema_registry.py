@@ -6,13 +6,13 @@ from src.infra.adapters.inbox_outbox.convertors.domain import (
 )
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from tests.factories.events import make_event
-from tests.fixtures.kafka import KafkaSettings
+from tests.fixtures.kafka import KafkaEndpoints
 
 
 async def test_real_registry_contracts(
     contracts: IntegrationEventTypeMap,
     domain: DomainEventIntegrationEventConvertor,
-    kafka: KafkaSettings,
+    kafka: KafkaEndpoints,
 ) -> None:
     config = {"url": kafka.registry}
     topic = "discord-analytics.contracts-test"

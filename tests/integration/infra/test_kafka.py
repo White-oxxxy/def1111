@@ -1,4 +1,6 @@
 import asyncio
+import json
+from pathlib import Path
 
 import pytest
 from confluent_kafka.schema_registry import AsyncSchemaRegistryClient
@@ -11,22 +13,38 @@ from src.infra.adapters.message_broker.integration_events.core import (
 )
 from src.infra.adapters.message_broker.message import Message
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
-from tests.fixtures.kafka import KafkaSettings
+from src.infra.adapters.message_broker.settings import (
+    KafkaSettings,
+    SchemaRegistrySettings,
+)
+from src.infra.config_loader import load_config
+from tests.fixtures.kafka import KafkaEndpoints
 
 
-async def test_round_trip(kafka: KafkaSettings) -> None:
+async def test_round_trip(kafka: KafkaEndpoints, config_path: Path) -> None:
+    config_path.write_text(f"""
+[kafka]
+bootstrap_servers = {json.dumps(kafka.bootstrap.split(","))}
+[schema_registry]
+url = {json.dumps(kafka.registry)}
+auto_register = true
+""")
+    settings = load_config(KafkaSettings, "kafka", config_path)
+    registry = load_config(SchemaRegistrySettings, "schema_registry", config_path)
     topic = "discord-analytics.registry-test"
     event = EventDeletedIntegrationEvent(
         aggregate_id="123", aggregate_version=42, deleted_event_id=uuid7_native()
     )
     result: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
-    config = {"url": kafka.registry}
+    config = {"url": registry.url}
     async with (
         AsyncSchemaRegistryClient(config) as writer,
         AsyncSchemaRegistryClient(config) as reader,
     ):
-        broker = KafkaBroker(kafka.bootstrap)
-        adapter = FastStreamKafkaAdapter(broker, SchemaRegistryCodec(writer))
+        broker = KafkaBroker(settings.bootstrap_servers, client_id=settings.client_id)
+        adapter = FastStreamKafkaAdapter(
+            broker, SchemaRegistryCodec(writer, auto_register=registry.auto_register)
+        )
         codec = SchemaRegistryCodec(reader, auto_register=False)
 
         @broker.subscriber(

@@ -10,18 +10,18 @@ from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 
 @dataclass(frozen=True, slots=True)
-class KafkaSettings:
+class KafkaEndpoints:
     bootstrap: str
     registry: str
 
 
 @pytest.fixture(scope="session")
-def kafka() -> Iterator[KafkaSettings]:
+def kafka() -> Iterator[KafkaEndpoints]:
     if (
         "TEST_KAFKA_BOOTSTRAP_SERVERS" in os.environ
         and "TEST_SCHEMA_REGISTRY_URL" in os.environ
     ):
-        yield KafkaSettings(
+        yield KafkaEndpoints(
             os.environ["TEST_KAFKA_BOOTSTRAP_SERVERS"],
             os.environ["TEST_SCHEMA_REGISTRY_URL"],
         )
@@ -47,7 +47,7 @@ def kafka() -> Iterator[KafkaSettings]:
         )
 
         with broker, registry:
-            yield KafkaSettings(
+            yield KafkaEndpoints(
                 broker.get_bootstrap_server(),
                 f"http://{registry.get_container_host_ip()}:{registry.get_exposed_port(8081)}",
             )

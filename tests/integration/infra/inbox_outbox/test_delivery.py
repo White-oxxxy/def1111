@@ -22,7 +22,7 @@ from src.infra.adapters.message_broker.message import Message
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from src.infra.db.models.inbox import InboxMessageModel
 from src.infra.db.models.outbox import OutboxMessageModel
-from tests.fixtures.kafka import KafkaSettings
+from tests.fixtures.kafka import KafkaEndpoints
 from tests.fixtures.processors import Processors
 
 
@@ -104,7 +104,7 @@ async def test_publish_after_commit(processors: Processors) -> None:
 
 
 async def test_processors_with_kafka(
-    kafka: KafkaSettings, processors: Processors
+    kafka: KafkaEndpoints, processors: Processors
 ) -> None:
     await processors.enqueue()
     topic = "discord-analytics.processors-test"
