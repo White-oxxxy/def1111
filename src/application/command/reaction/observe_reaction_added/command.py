@@ -5,7 +5,6 @@ from src.application.command.observation import ObservationCommand, valid_id
 from src.application.command.reaction.observe_reaction_added.exception import (
     InvalidObservationException,
 )
-from src.application.command.reaction.validation import valid_reaction
 from src.domain.values.reaction.base import ReactionKeyValue
 
 
@@ -28,7 +27,7 @@ class ObserveReactionAddedCommand(ObservationCommand):
 
         if (
             self.source != "gateway"
-            or not valid_reaction(self.reaction)
+            or not isinstance(self.reaction, ReactionKeyValue)
             or (
                 self.message_author_id is not None
                 and not valid_id(self.message_author_id)

@@ -31,19 +31,7 @@ class VoiceStateCommand(ObservationCommand):
         ):
             raise error()
 
-        if self.flags is not None and (
-            not isinstance(self.flags, VoiceFlagsValue)
-            or not all(
-                isinstance(value, bool)
-                for value in (
-                    self.flags.muted,
-                    self.flags.deafened,
-                    self.flags.self_muted,
-                    self.flags.self_deafened,
-                    self.flags.suppressed,
-                )
-            )
-        ):
+        if self.flags is not None and not isinstance(self.flags, VoiceFlagsValue):
             raise error()
 
 

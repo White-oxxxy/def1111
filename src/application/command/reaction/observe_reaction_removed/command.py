@@ -5,7 +5,6 @@ from src.application.command.observation import ObservationCommand
 from src.application.command.reaction.observe_reaction_removed.exception import (
     InvalidObservationException,
 )
-from src.application.command.reaction.validation import valid_reaction
 from src.domain.values.reaction.base import ReactionKeyValue
 
 
@@ -25,5 +24,5 @@ class ObserveReactionRemovedCommand(ObservationCommand):
             InvalidObservationException, self.channel_id, self.message_id
         )
 
-        if self.source != "gateway" or not valid_reaction(self.reaction):
+        if self.source != "gateway" or not isinstance(self.reaction, ReactionKeyValue):
             raise InvalidObservationException()

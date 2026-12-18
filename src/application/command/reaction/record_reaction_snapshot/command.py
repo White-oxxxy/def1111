@@ -5,7 +5,6 @@ from src.application.command.observation import ObservationCommand
 from src.application.command.reaction.record_reaction_snapshot.exception import (
     InvalidObservationException,
 )
-from src.application.command.reaction.validation import valid_reaction
 from src.domain.values.reaction.base import ReactionKeyValue
 
 
@@ -28,6 +27,6 @@ class RecordReactionSnapshotCommand(ObservationCommand):
         if (
             self.source != "reconciliation"
             or not isinstance(self.reactions, frozenset)
-            or not all(valid_reaction(item) for item in self.reactions)
+            or not all(isinstance(item, ReactionKeyValue) for item in self.reactions)
         ):
             raise InvalidObservationException()
