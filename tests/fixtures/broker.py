@@ -23,6 +23,16 @@ from src.infra.adapters.message_broker.integration_events.observation import (
     MessageUpdateObservedIntegrationEvent,
     ObservedContent,
 )
+from src.infra.adapters.message_broker.integration_events.reaction_observation import (
+    EmojiReactionClearObservedIntegrationEvent,
+    ObservedEmoji,
+    ObservedReaction,
+    ReactionAdditionObservedIntegrationEvent,
+    ReactionClearObservedIntegrationEvent,
+    ReactionObservation,
+    ReactionRemovalObservedIntegrationEvent,
+    ReactionSnapshotObservedIntegrationEvent,
+)
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from src.infra.adapters.observations.factory import MessageCommandFactory
 
@@ -113,3 +123,75 @@ def message_change(
 @pytest.fixture
 async def message_command_factory(container: AsyncContainer) -> MessageCommandFactory:
     return await container.get(MessageCommandFactory)
+
+
+@pytest.fixture(
+    params=[
+        "added",
+        "removed",
+        "cleared",
+        "emoji_cleared",
+        "snapshot",
+        "empty_snapshot",
+    ]
+)
+def reaction_observation(request: pytest.FixtureRequest) -> ReactionObservation:
+    observation_id = uuid4()
+    emoji = ObservedEmoji(kind="custom", value="18446744073709551615")
+    reaction = ObservedReaction(user_id="44", emoji_key=emoji, reaction_type="burst")
+    normal = ObservedReaction(user_id="44", emoji_key=emoji, reaction_type="normal")
+    if request.param == "added":
+        return ReactionAdditionObservedIntegrationEvent(
+            aggregate_id=str(observation_id),
+            observation_id=observation_id,
+            source="gateway",
+            observed_at=datetime.now(UTC),
+            guild_id="11",
+            channel_id="22",
+            message_id="33",
+            reaction=reaction,
+            message_author_id="55",
+        )
+    if request.param == "removed":
+        return ReactionRemovalObservedIntegrationEvent(
+            aggregate_id=str(observation_id),
+            observation_id=observation_id,
+            source="gateway",
+            observed_at=datetime.now(UTC),
+            guild_id="11",
+            channel_id="22",
+            message_id="33",
+            reaction=reaction,
+        )
+    if request.param == "cleared":
+        return ReactionClearObservedIntegrationEvent(
+            aggregate_id=str(observation_id),
+            observation_id=observation_id,
+            source="gateway",
+            observed_at=datetime.now(UTC),
+            guild_id="11",
+            channel_id="22",
+            message_id="33",
+        )
+    if request.param == "emoji_cleared":
+        return EmojiReactionClearObservedIntegrationEvent(
+            aggregate_id=str(observation_id),
+            observation_id=observation_id,
+            source="gateway",
+            observed_at=datetime.now(UTC),
+            guild_id="11",
+            channel_id="22",
+            message_id="33",
+            emoji_key=emoji,
+        )
+    return ReactionSnapshotObservedIntegrationEvent(
+        aggregate_id=str(observation_id),
+        observation_id=observation_id,
+        source="reconciliation",
+        observed_at=datetime.now(UTC),
+        guild_id="11",
+        channel_id="22",
+        message_id="33",
+        reactions=(normal, reaction) if request.param == "snapshot" else (),
+        complete=True,
+    )

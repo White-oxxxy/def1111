@@ -18,6 +18,7 @@ from src.infra.adapters.message_broker.integration_events import (
     core,
     media,
     observation,
+    reaction_observation,
 )
 from src.infra.adapters.message_broker.integration_events import (
     message as message_events,
@@ -174,6 +175,21 @@ def create_integration_event_type_map() -> IntegrationEventTypeMap:
     contracts.register_incoming(observation.MessageDeletionObservedIntegrationEvent)
     contracts.register_incoming(
         observation.MessagesBulkDeletionObservedIntegrationEvent
+    )
+    contracts.register_incoming(
+        reaction_observation.ReactionAdditionObservedIntegrationEvent
+    )
+    contracts.register_incoming(
+        reaction_observation.ReactionRemovalObservedIntegrationEvent
+    )
+    contracts.register_incoming(
+        reaction_observation.ReactionClearObservedIntegrationEvent
+    )
+    contracts.register_incoming(
+        reaction_observation.EmojiReactionClearObservedIntegrationEvent
+    )
+    contracts.register_incoming(
+        reaction_observation.ReactionSnapshotObservedIntegrationEvent
     )
     contracts.register_incoming(media.MediaStagedIntegrationEvent)
     contracts.register_outgoing(media.MediaStoredIntegrationEvent)

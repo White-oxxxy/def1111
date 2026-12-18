@@ -23,6 +23,13 @@ from src.infra.adapters.inbox_outbox.mappers import (
 from src.infra.adapters.inbox_outbox.validator import IntegrationEventValidator
 from src.infra.adapters.observations.convertor import MessageObservationConvertor
 from src.infra.adapters.observations.factory import MessageCommandFactory
+from src.infra.adapters.observations.reaction_convertor import (
+    ReactionObservationConvertor,
+)
+from src.infra.adapters.observations.reaction_factory import ReactionCommandFactory
+from src.infra.adapters.observations.reaction_validator import (
+    ReactionObservationValidator,
+)
 from src.infra.adapters.observations.validator import MessageObservationValidator
 from src.infra.convertors.analytics import AnalyticsDocumentConvertor
 from src.infra.convertors.message import MessageDocumentConvertor
@@ -33,6 +40,9 @@ class ConvertorsProvider(Provider):
     def event_type_map(self) -> IntegrationEventTypeMap:
         return create_integration_event_type_map()
 
+    reaction_validator = provide(ReactionObservationValidator, scope=Scope.APP)
+    reaction_command_factory = provide(ReactionCommandFactory, scope=Scope.APP)
+    reaction_observation = provide(ReactionObservationConvertor, scope=Scope.APP)
     message_validator = provide(MessageObservationValidator, scope=Scope.APP)
     message_command_factory = provide(MessageCommandFactory, scope=Scope.APP)
     message_observation = provide(MessageObservationConvertor, scope=Scope.APP)
