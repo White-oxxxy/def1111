@@ -48,3 +48,10 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--import-mode=importlib --strict-markers"
+
+[tool.ruff.lint]
+extend-select = ["I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "tests"]
+extra-standard-library = ["tomllib"]
