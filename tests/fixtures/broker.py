@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -32,6 +33,12 @@ from src.infra.adapters.message_broker.integration_events.reaction_observation i
     ReactionObservation,
     ReactionRemovalObservedIntegrationEvent,
     ReactionSnapshotObservedIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.voice_observation import (
+    ObservedVoiceFlags,
+    VoiceObservation,
+    VoiceObservationInterruptedIntegrationEvent,
+    VoiceStateObservedIntegrationEvent,
 )
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from src.infra.adapters.observations.factory import MessageCommandFactory
@@ -195,3 +202,48 @@ def reaction_observation(request: pytest.FixtureRequest) -> ReactionObservation:
         reactions=(normal, reaction) if request.param == "snapshot" else (),
         complete=True,
     )
+
+
+@pytest.fixture
+def connected_voice() -> VoiceStateObservedIntegrationEvent:
+    observation_id = uuid4()
+    return VoiceStateObservedIntegrationEvent(
+        aggregate_id=str(observation_id),
+        observation_id=observation_id,
+        observed_at=datetime.now(UTC),
+        guild_id="11",
+        user_id="22",
+        source="gateway",
+        connected=True,
+        channel_id="33",
+        flags=ObservedVoiceFlags(
+            muted=False,
+            deafened=True,
+            self_muted=True,
+            self_deafened=False,
+            suppressed=True,
+        ),
+    )
+
+
+@pytest.fixture(
+    params=["connected", "disconnected", "snapshot", "absent", "interrupted"]
+)
+def voice_observation(
+    request: pytest.FixtureRequest, connected_voice: VoiceStateObservedIntegrationEvent
+) -> VoiceObservation:
+    event = connected_voice
+    if request.param == "interrupted":
+        return VoiceObservationInterruptedIntegrationEvent(
+            aggregate_id=event.aggregate_id,
+            observation_id=event.observation_id,
+            observed_at=event.observed_at,
+            guild_id=event.guild_id,
+            user_id=event.user_id,
+            source="gateway",
+        )
+    if request.param in ("snapshot", "absent"):
+        event = replace(event, source="reconciliation")
+    if request.param in ("disconnected", "absent"):
+        event = replace(event, connected=False, channel_id=None, flags=None)
+    return event
