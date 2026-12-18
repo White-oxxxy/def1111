@@ -5,8 +5,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infra.adapters.inbox_outbox.adapters.inbox import SQLAlchemyInboxAdapter
-from src.infra.adapters.inbox_outbox.convertors.inbox import (
-    IntegrationEventInboxMessageConvertor,
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.message_broker.integration_events.core import (
@@ -16,7 +16,7 @@ from src.infra.db.convertors.inbox import InboxMessageModelConvertor
 
 
 async def test_unrelated_integrity_errors_are_not_duplicates(
-    incoming: IntegrationEventInboxMessageConvertor,
+    incoming: InboxEventMapper,
     event: EventDeletedIntegrationEvent,
 ) -> None:
     session = MagicMock(spec=AsyncSession)

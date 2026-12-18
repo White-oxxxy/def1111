@@ -6,18 +6,14 @@ from dishka import AsyncContainer, make_async_container
 
 from src.bootstrap.ioc.container import create_container
 from src.bootstrap.ioc.providers.infra.convertors import ConvertorsProvider
+from src.infra.adapters.event_store.mapper import DomainEventModelMapper
 from src.infra.adapters.inbox_outbox.convertors.contracts import IntegrationEventTypeMap
 from src.infra.adapters.inbox_outbox.convertors.domain import (
     DomainEventIntegrationEventConvertor,
 )
-from src.infra.adapters.inbox_outbox.convertors.inbox import (
-    IntegrationEventInboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
-    OutboxMessageIntegrationEventConvertor,
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
+    OutboxEventMapper,
 )
 from tests.ioc.database import SessionContextProvider
 from tests.ioc.integration_events import EmptyEventTypeMapProvider
@@ -55,15 +51,15 @@ async def domain(container: AsyncContainer) -> DomainEventIntegrationEventConver
 
 
 @pytest.fixture
-async def incoming(container: AsyncContainer) -> IntegrationEventInboxMessageConvertor:
-    return await container.get(IntegrationEventInboxMessageConvertor)
+async def incoming(container: AsyncContainer) -> InboxEventMapper:
+    return await container.get(InboxEventMapper)
 
 
 @pytest.fixture
-async def writer(container: AsyncContainer) -> DomainEventOutboxMessageConvertor:
-    return await container.get(DomainEventOutboxMessageConvertor)
+async def outgoing(container: AsyncContainer) -> OutboxEventMapper:
+    return await container.get(OutboxEventMapper)
 
 
 @pytest.fixture
-async def reader(container: AsyncContainer) -> OutboxMessageIntegrationEventConvertor:
-    return await container.get(OutboxMessageIntegrationEventConvertor)
+async def event_models(container: AsyncContainer) -> DomainEventModelMapper:
+    return await container.get(DomainEventModelMapper)

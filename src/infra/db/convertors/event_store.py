@@ -1,35 +1,31 @@
 import json
+from operator import attrgetter
 
-from adaptix.conversion import coercer
+from adaptix import P, Retort
+from adaptix.conversion import coercer, from_param, impl_converter, link
+from adaptix.load_error import LoadError
 
 from src.domain.event.activity import ActivityDomainEvent
-from src.domain.event.message import MessageDomainEvent
-from src.domain.event.reaction import ReactionDomainEvent
-from src.domain.event.stage import StageInstanceDomainEvent
-from src.domain.event.voice import VoiceDomainEvent
-from src.domain.event_store.base import AggregateType, StreamKey
+from src.domain.event_store.base import StreamKey
 from src.infra.db.convertors.base import model_converter
 from src.infra.db.dto.event_store import AggregateStreamDTO
 from src.infra.db.exception import ModelConversionException
 from src.infra.db.models.event_store import AggregateStreamModel
+from src.infra.db.policies.stream import StreamKeyPolicy
 
 
 def _encode_key(key: tuple[str, str]) -> str:
     return json.dumps(key, separators=(",", ":"), ensure_ascii=False)
 
 
+_key_loader = Retort().get_loader(tuple[str, str])
+
+
 def _decode_key(value: str) -> tuple[str, str]:
     try:
-        key = json.loads(value)
-
-    except json.JSONDecodeError as err:
+        return _key_loader(json.loads(value))
+    except (json.JSONDecodeError, LoadError) as err:
         raise ModelConversionException() from err
-
-    match key:
-        case [str(guild_id), str(entity_id)]:
-            return guild_id, entity_id
-        case _:
-            raise ModelConversionException()
 
 
 class AggregateStreamModelConvertor:
@@ -49,40 +45,25 @@ class AggregateStreamModelConvertor:
         return _encode_key((key.guild_id, key.entity_id))
 
     @staticmethod
-    def key_from_event(event: ActivityDomainEvent) -> StreamKey:
-        match event:
-            case MessageDomainEvent():
-                aggregate_type = AggregateType.MESSAGE
-                entity_id = event.message_discord_id.value
-            case ReactionDomainEvent():
-                aggregate_type = AggregateType.REACTIONS
-                entity_id = event.message_discord_id.value
-            case VoiceDomainEvent():
-                aggregate_type = AggregateType.VOICE
-                entity_id = event.user_discord_id.value
-            case StageInstanceDomainEvent():
-                aggregate_type = AggregateType.STAGE
-                entity_id = event.stage_instance_discord_id.value
-            case _:
-                raise ModelConversionException()
-
-        return StreamKey(
-            aggregate_type=aggregate_type,
-            guild_id=event.guild_discord_id.value,
-            entity_id=entity_id,
-        )
+    @impl_converter(
+        recipe=[
+            link(P.aggregate_id, P.aggregate_id, coercer=attrgetter("value")),
+            link(P.aggregate_version, P.current_version, coercer=attrgetter("value")),
+            link(P.created_at, P.updated_at),
+            link(
+                from_param("key"),
+                P.aggregate_type,
+                coercer=attrgetter("aggregate_type.value"),
+            ),
+            link(
+                from_param("key"),
+                P.stream_key,
+                coercer=lambda key: (key.guild_id, key.entity_id),
+            ),
+        ]
+    )
+    def _to_dto(event: ActivityDomainEvent, key: StreamKey) -> AggregateStreamDTO: ...
 
     @classmethod
     def from_event(cls, event: ActivityDomainEvent) -> AggregateStreamModel:
-        key = cls.key_from_event(event)
-
-        return cls.to_orm(
-            AggregateStreamDTO(
-                aggregate_id=event.aggregate_id.value,
-                aggregate_type=key.aggregate_type.value,
-                stream_key=(key.guild_id, key.entity_id),
-                current_version=event.aggregate_version.value,
-                created_at=event.created_at,
-                updated_at=event.created_at,
-            )
-        )
+        return cls.to_orm(cls._to_dto(event, StreamKeyPolicy.for_event(event)))

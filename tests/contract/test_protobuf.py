@@ -18,17 +18,12 @@ from src.infra.adapters.inbox_outbox.convertors.contracts import (
 from src.infra.adapters.inbox_outbox.convertors.domain import (
     DomainEventIntegrationEventConvertor,
 )
-from src.infra.adapters.inbox_outbox.convertors.inbox import (
-    IntegrationEventInboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
-    OutboxMessageIntegrationEventConvertor,
-)
 from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventNotRegisteredException,
+)
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
+    OutboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.message_broker.exception import EventDeserializationException
@@ -77,14 +72,13 @@ async def test_contract_round_trip(
     domain_type: type[DomainEvent],
     contract: type[BaseIntegrationEvent],
     domain: DomainEventIntegrationEventConvertor,
-    writer: DomainEventOutboxMessageConvertor,
-    reader: OutboxMessageIntegrationEventConvertor,
-    incoming: IntegrationEventInboxMessageConvertor,
+    outgoing: OutboxEventMapper,
+    incoming: InboxEventMapper,
     codec: SchemaRegistryCodec,
 ) -> None:
     event = make_event(domain_type)
-    outbox = writer.to_message(event)
-    published = reader.to_event(outbox)
+    outbox = outgoing.to_message(event)
+    published = outgoing.to_event(outbox)
     assert type(published) is contract
     assert published == domain.to_integration_event(event)
     assert published.event_id == event.id
@@ -154,8 +148,8 @@ def test_analytics_event_registration(manifest: ContractManifest) -> None:
 
 async def test_media_transfer_contracts(
     codec: SchemaRegistryCodec,
-    incoming: IntegrationEventInboxMessageConvertor,
-    reader: OutboxMessageIntegrationEventConvertor,
+    incoming: InboxEventMapper,
+    outgoing: OutboxEventMapper,
 ) -> None:
     capture_id = uuid4()
     staged = MediaStagedIntegrationEvent(
@@ -190,9 +184,9 @@ async def test_media_transfer_contracts(
         )
         == staged
     )
-    assert reader.to_event(reader.to_message(stored)) == stored
+    assert outgoing.to_event(outgoing.to_message(stored)) == stored
     with pytest.raises(IntegrationEventNotRegisteredException):
-        _ = reader.to_message(staged)
+        _ = outgoing.to_message(staged)
 
 
 async def test_protobuf_field_presence(

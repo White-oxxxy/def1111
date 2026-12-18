@@ -9,18 +9,13 @@ from src.infra.adapters.inbox_outbox.convertors.contracts import IntegrationEven
 from src.infra.adapters.inbox_outbox.convertors.domain import (
     DomainEventIntegrationEventConvertor,
 )
-from src.infra.adapters.inbox_outbox.convertors.inbox import (
-    IntegrationEventInboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
-    OutboxMessageIntegrationEventConvertor,
-)
 from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventConversionException,
     IntegrationEventNotRegisteredException,
+)
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
+    OutboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.message_broker.integration_events.message import (
@@ -42,21 +37,20 @@ async def test_contract_versions_and_container_isolation(
         event_version: int = 2
 
     contracts = await empty_container.get(IntegrationEventTypeMap)
-    writer = await empty_container.get(DomainEventOutboxMessageConvertor)
-    reader = await empty_container.get(OutboxMessageIntegrationEventConvertor)
-    incoming = await empty_container.get(IntegrationEventInboxMessageConvertor)
+    outgoing = await empty_container.get(OutboxEventMapper)
+    incoming = await empty_container.get(InboxEventMapper)
     event = make_event(MessageCreatedDomainEvent)
 
     with pytest.raises(IntegrationEventNotRegisteredException):
-        _ = writer.to_message(event)
+        _ = outgoing.to_message(event)
     contracts.register(MessageCreatedDomainEvent, AdditionalEvent)
-    previous = writer.to_message(event)
+    previous = outgoing.to_message(event)
     contracts.register(MessageCreatedDomainEvent, AdditionalEventV2)
     contracts.register(MessageCreatedDomainEvent, AdditionalEvent)
-    current = writer.to_message(event)
-    published = reader.to_event(current)
+    current = outgoing.to_message(event)
+    published = outgoing.to_event(current)
     inbox = incoming.to_message(published, subscription=InboxSubscription.PROJECTION)
-    assert type(reader.to_event(previous)) is AdditionalEvent
+    assert type(outgoing.to_event(previous)) is AdditionalEvent
     assert type(published) is AdditionalEventV2
     assert current.event_version == 2
     assert inbox.event_version == 2
@@ -64,7 +58,7 @@ async def test_contract_versions_and_container_isolation(
     assert type(domain.to_integration_event(event)) is MessageCreatedIntegrationEvent
 
     with pytest.raises(IntegrationEventNotRegisteredException):
-        _ = reader.to_event(replace(current, event_version=3))
+        _ = outgoing.to_event(replace(current, event_version=3))
 
     with pytest.raises(IntegrationEventConversionException):
-        _ = reader.to_event(replace(current, payload={"event_version": 1}))
+        _ = outgoing.to_event(replace(current, payload={"event_version": 1}))

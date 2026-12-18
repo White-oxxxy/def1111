@@ -28,9 +28,9 @@ from src.domain.values.aggregate import AggregateVersion
 from src.domain.values.entity import EntityIdValue
 from src.infra.adapters.event_bus import EventBusAdapter
 from src.infra.adapters.event_store.exception import EventStoreIntegrityException
-from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
 from src.infra.db.models.event_store import DomainEventModel
 from src.infra.db.models.outbox import OutboxMessageModel
+from src.infra.db.policies.stream import StreamKeyPolicy
 from tests.factories.events import make_event
 from tests.fixtures.processors import Processors
 
@@ -86,7 +86,7 @@ async def test_save_activity(
     event_type: type[ActivityDomainEvent],
 ) -> None:
     event = make_event(event_type)
-    key = AggregateStreamModelConvertor.key_from_event(event)
+    key = StreamKeyPolicy.for_event(event)
     event.aggregate_id = await store.get_or_create_stream(key)
     event.aggregate_version = AggregateVersion(1)
     observation_id = uuid4()

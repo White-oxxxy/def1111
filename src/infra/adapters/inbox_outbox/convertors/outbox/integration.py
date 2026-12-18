@@ -1,7 +1,7 @@
 from adaptix import P
 from adaptix.conversion import (
     allow_unlinked_optional,
-    get_converter,
+    impl_converter,
     link,
     link_function,
 )
@@ -16,42 +16,12 @@ from src.infra.adapters.message_broker.integration_events.base import (
 
 
 class OutboxMessageIntegrationEventConvertor:
-    _convert_to_message: staticmethod[[BaseIntegrationEvent], OutboxMessage] = (
-        staticmethod(
-            get_converter(
-                src=BaseIntegrationEvent,
-                dst=OutboxMessage,
-                recipe=[
-                    link(
-                        P[BaseIntegrationEvent].accurate_at, P[OutboxMessage].created_at
-                    ),
-                    link_function(
-                        IntegrationEventMessageConvertor.payload,
-                        P[OutboxMessage].payload,
-                    ),
-                    allow_unlinked_optional(
-                        P[OutboxMessage].id
-                        | P[OutboxMessage].status
-                        | P[OutboxMessage].published_at
-                    ),
-                ],
-            )
-        )
+    @staticmethod
+    @impl_converter(
+        recipe=[
+            link(P.accurate_at, P.created_at),
+            link_function(IntegrationEventMessageConvertor.payload, P.payload),
+            allow_unlinked_optional(P.id | P.status | P.published_at),
+        ]
     )
-
-    def __init__(self, convertor: IntegrationEventMessageConvertor) -> None:
-        self._convertor = convertor
-
-    def to_message(self, event: BaseIntegrationEvent) -> OutboxMessage:
-        self._convertor.validate(event, outgoing=True)
-
-        message: OutboxMessage = (
-            OutboxMessageIntegrationEventConvertor._convert_to_message(event)
-        )
-
-        return message
-
-    def to_event(self, message: OutboxMessage) -> BaseIntegrationEvent:
-        event = self._convertor.to_event(message=message)
-
-        return event
+    def to_message(event: BaseIntegrationEvent) -> OutboxMessage: ...

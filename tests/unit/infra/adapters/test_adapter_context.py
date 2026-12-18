@@ -15,14 +15,9 @@ from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
 from src.infra.adapters.event_bus import EventBusAdapter
 from src.infra.adapters.inbox_outbox.adapters.inbox import SQLAlchemyInboxAdapter
 from src.infra.adapters.inbox_outbox.adapters.outbox import SQLAlchemyOutboxAdapter
-from src.infra.adapters.inbox_outbox.convertors.inbox import (
-    IntegrationEventInboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
-    OutboxMessageIntegrationEventConvertor,
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
+    OutboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.log.context import LogContext
@@ -45,15 +40,12 @@ from src.infra.projections.message import (
 
 async def test_event_and_session_contexts_end_at_their_boundaries(
     event: EventDeletedIntegrationEvent,
-    incoming: IntegrationEventInboxMessageConvertor,
-    writer: DomainEventOutboxMessageConvertor,
-    reader: OutboxMessageIntegrationEventConvertor,
+    incoming: InboxEventMapper,
+    outgoing: OutboxEventMapper,
 ) -> None:
     session = MagicMock(spec=AsyncSession)
     inbox = SQLAlchemyInboxAdapter(session, InboxMessageModelConvertor(), incoming)
-    outbox = SQLAlchemyOutboxAdapter(
-        session, OutboxMessageModelConvertor(), writer, reader
-    )
+    outbox = SQLAlchemyOutboxAdapter(session, OutboxMessageModelConvertor(), outgoing)
     manager = SQLAlchemyTransactionalManagerAdapter(session)
     domain_event = EventDeletedEvent(
         aggregate_id=EntityIdValue(uuid7_native()),

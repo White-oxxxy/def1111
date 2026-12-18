@@ -1,0 +1,53 @@
+from dataclasses import fields
+
+from src.infra.adapters.inbox_outbox.convertors.contracts import (
+    IntegrationEventTypeMap,
+)
+from src.infra.adapters.inbox_outbox.exception.integration import (
+    IntegrationEventConversionException,
+    IntegrationEventNotRegisteredException,
+)
+from src.infra.adapters.inbox_outbox.message import InboxMessage, OutboxMessage
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
+
+INTEGRATION_METADATA = frozenset(field.name for field in fields(BaseIntegrationEvent))
+
+
+class IntegrationEventValidator:
+    def __init__(self, event_type_map: IntegrationEventTypeMap) -> None:
+        self._event_type_map = event_type_map
+
+    def validate(self, event: BaseIntegrationEvent, *, outgoing: bool = False) -> None:
+        event_class = self._event_type_map.get(
+            source_context=event.source_context,
+            event_type=event.event_type,
+            event_version=event.event_version,
+        )
+
+        if event_class is not type(event) or (
+            outgoing and not self._event_type_map.can_publish(event_class)
+        ):
+            raise IntegrationEventNotRegisteredException(event_name=event.event_type)
+
+    def resolve(
+        self, message: InboxMessage | OutboxMessage
+    ) -> type[BaseIntegrationEvent]:
+        event_type = self._event_type_map.get(
+            source_context=message.source_context,
+            event_type=message.event_type,
+            event_version=message.event_version,
+        )
+
+        if isinstance(message, OutboxMessage) and not self._event_type_map.can_publish(
+            event_type
+        ):
+            raise IntegrationEventNotRegisteredException(event_name=message.event_type)
+
+        if not isinstance(message.payload, dict) or INTEGRATION_METADATA.intersection(
+            message.payload
+        ):
+            raise IntegrationEventConversionException(event_id=message.event_id)
+
+        return event_type

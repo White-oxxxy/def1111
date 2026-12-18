@@ -10,18 +10,15 @@ from src.infra.adapters.inbox_outbox.convertors.contracts import IntegrationEven
 from src.infra.adapters.inbox_outbox.convertors.domain import (
     DomainEventIntegrationEventConvertor,
 )
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
-    OutboxMessageIntegrationEventConvertor,
-)
 from src.infra.adapters.inbox_outbox.exception.convertor import ConvertorException
 from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventAlreadyRegisteredException,
     IntegrationEventConversionException,
     IntegrationEventNotRegisteredException,
     InvalidIntegrationEventContractException,
+)
+from src.infra.adapters.inbox_outbox.mappers import (
+    OutboxEventMapper,
 )
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
@@ -37,7 +34,7 @@ from tests.factories.events import make_event
 
 def test_partial_content(
     domain: DomainEventIntegrationEventConvertor,
-    writer: DomainEventOutboxMessageConvertor,
+    outgoing: OutboxEventMapper,
 ) -> None:
     event = make_event(MessageCreatedDomainEvent)
     converted = domain.to_integration_event(event)
@@ -47,10 +44,10 @@ def test_partial_content(
     assert converted.content.media[0].filename == "a.gif"
     assert converted.content.text == "Привет"
     event.content = MessageContentValue(text=MessageTextValue(""))
-    message = writer.to_message(event)
+    message = outgoing.to_message(event)
     assert message.payload["content"] == {"text": "", "media": None}
     event.content = MessageContentValue(media=())
-    message = writer.to_message(event)
+    message = outgoing.to_message(event)
     assert message.payload["content"] == {"text": None, "media": []}
 
 
@@ -64,29 +61,27 @@ def test_snapshot_is_ordered(domain: DomainEventIntegrationEventConvertor) -> No
 
 
 def test_payload_cannot_replace_metadata(
-    writer: DomainEventOutboxMessageConvertor,
-    reader: OutboxMessageIntegrationEventConvertor,
+    outgoing: OutboxEventMapper,
 ) -> None:
-    outbox = writer.to_message(make_event(MessageCreatedDomainEvent))
+    outbox = outgoing.to_message(make_event(MessageCreatedDomainEvent))
     tampered = replace(
         outbox, payload={**outbox.payload, "event_id": str(uuid7_native())}
     )
 
     with pytest.raises(IntegrationEventConversionException):
-        _ = reader.to_event(tampered)
+        _ = outgoing.to_event(tampered)
 
 
 def test_unknown_contract_and_invalid_payload(
-    writer: DomainEventOutboxMessageConvertor,
-    reader: OutboxMessageIntegrationEventConvertor,
+    outgoing: OutboxEventMapper,
 ) -> None:
-    outbox = writer.to_message(make_event(MessageCreatedDomainEvent))
+    outbox = outgoing.to_message(make_event(MessageCreatedDomainEvent))
 
     with pytest.raises(IntegrationEventNotRegisteredException):
-        _ = reader.to_event(replace(outbox, source_context="Unknown"))
+        _ = outgoing.to_event(replace(outbox, source_context="Unknown"))
 
     with pytest.raises(IntegrationEventConversionException):
-        _ = reader.to_event(replace(outbox, payload={}))
+        _ = outgoing.to_event(replace(outbox, payload={}))
 
 
 def test_map_registration_and_conflicts() -> None:

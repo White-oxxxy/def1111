@@ -16,14 +16,9 @@ from src.infra.adapters.inbox_outbox.convertors.contracts import IntegrationEven
 from src.infra.adapters.inbox_outbox.convertors.domain import (
     DomainEventIntegrationEventConvertor,
 )
-from src.infra.adapters.inbox_outbox.convertors.inbox import (
-    IntegrationEventInboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
-    OutboxMessageIntegrationEventConvertor,
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
+    OutboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
@@ -43,9 +38,8 @@ class Processors:
     session: AsyncSession
     contracts: IntegrationEventTypeMap
     domain: DomainEventIntegrationEventConvertor
-    incoming: IntegrationEventInboxMessageConvertor
-    writer: DomainEventOutboxMessageConvertor
-    reader: OutboxMessageIntegrationEventConvertor
+    incoming: InboxEventMapper
+    outgoing: OutboxEventMapper
 
     @cached_property
     def manager(self) -> SQLAlchemyTransactionalManagerAdapter:
@@ -80,8 +74,7 @@ class Processors:
         return SQLAlchemyOutboxAdapter(
             self.session,
             OutboxMessageModelConvertor(),
-            self.writer,
-            self.reader,
+            self.outgoing,
         )
 
     @cached_property
@@ -122,8 +115,7 @@ def processors(
     session: AsyncSession,
     contracts: IntegrationEventTypeMap,
     domain: DomainEventIntegrationEventConvertor,
-    incoming: IntegrationEventInboxMessageConvertor,
-    writer: DomainEventOutboxMessageConvertor,
-    reader: OutboxMessageIntegrationEventConvertor,
+    incoming: InboxEventMapper,
+    outgoing: OutboxEventMapper,
 ) -> Processors:
-    return Processors(session, contracts, domain, incoming, writer, reader)
+    return Processors(session, contracts, domain, incoming, outgoing)

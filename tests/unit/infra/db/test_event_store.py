@@ -2,7 +2,6 @@ import json
 from uuid import uuid4
 
 import pytest
-from dishka import AsyncContainer
 
 from src.application.projection.activity import ActivityEventConvertor
 from src.domain.aggregates.base import Aggregate
@@ -19,25 +18,26 @@ from src.domain.event.stage import StageInstanceStartedDomainEvent
 from src.domain.event.voice import VoiceChannelJoinedDomainEvent
 from src.domain.event_store.exception import EventNotRegisteredException
 from src.domain.values.aggregate import AggregateVersion
+from src.infra.adapters.event_store.mapper import DomainEventModelMapper
 from src.infra.db.convertors.contracts import (
     ACTIVITY_EVENTS,
-    create_domain_event_type_map,
 )
-from src.infra.db.convertors.domain_event import DomainEventModelConvertor
 from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
-from src.infra.db.exception import DomainEventConversionException
+from src.infra.db.exception import (
+    DomainEventConversionException,
+    ModelConversionException,
+)
 from tests.factories.events import make_event
 
 
 @pytest.mark.parametrize("event_class", (*ACTIVITY_EVENTS, EventDeletedEvent))
 async def test_domain_event_round_trip(
-    container: AsyncContainer,
+    event_models: DomainEventModelMapper,
     event_class: type[DomainEvent],
 ) -> None:
-    convertor = await container.get(DomainEventModelConvertor)
     event = make_event(event_class)
     observation_id = uuid4()
-    model = convertor.to_orm(event, observation_id=observation_id)
+    model = event_models.to_orm(event, observation_id=observation_id)
 
     assert model.observation_id == observation_id
     assert model.aggregate_version == 17
@@ -51,7 +51,7 @@ async def test_domain_event_round_trip(
         "version",
     }.intersection(model.payload)
     model.payload = json.loads(json.dumps(model.payload))
-    assert convertor.from_orm(model) == event
+    assert event_models.from_orm(model) == event
 
     if isinstance(event, ActivityDomainEvent):
         activity = ActivityEventConvertor.from_event(event)
@@ -59,24 +59,25 @@ async def test_domain_event_round_trip(
         assert activity.effective_at == event.effective_at
 
 
-def test_event_metadata_and_schema_validation() -> None:
-    convertor = DomainEventModelConvertor(create_domain_event_type_map())
-    model = convertor.to_orm(make_event(MessageCreatedDomainEvent))
+def test_event_metadata_and_schema_validation(
+    event_models: DomainEventModelMapper,
+) -> None:
+    model = event_models.to_orm(make_event(MessageCreatedDomainEvent))
     model.schema_version = 2
 
     with pytest.raises(EventNotRegisteredException):
-        convertor.from_orm(model)
+        event_models.from_orm(model)
 
     model.schema_version = 1
     model.payload["aggregate_version"] = 42
 
     with pytest.raises(DomainEventConversionException):
-        convertor.from_orm(model)
+        event_models.from_orm(model)
 
     model.payload = {}
 
     with pytest.raises(DomainEventConversionException):
-        convertor.from_orm(model)
+        event_models.from_orm(model)
 
 
 @pytest.mark.parametrize(
@@ -110,13 +111,14 @@ def test_stream_keys(
         ("unknown", "unexpected"),
     ],
 )
-def test_invalid_payload(key: str, value: object) -> None:
-    convertor = DomainEventModelConvertor(create_domain_event_type_map())
-    model = convertor.to_orm(make_event(MessageCreatedDomainEvent))
+def test_invalid_payload(
+    key: str, value: object, event_models: DomainEventModelMapper
+) -> None:
+    model = event_models.to_orm(make_event(MessageCreatedDomainEvent))
     model.payload[key] = value
 
     with pytest.raises(DomainEventConversionException):
-        convertor.from_orm(model)
+        event_models.from_orm(model)
 
 
 @pytest.mark.parametrize(
@@ -129,13 +131,13 @@ def test_invalid_payload(key: str, value: object) -> None:
     ],
 )
 def test_rehydrate(
+    event_models: DomainEventModelMapper,
     aggregate_type: type[Aggregate],
     event_type: type[ActivityDomainEvent],
 ) -> None:
-    convertor = DomainEventModelConvertor(create_domain_event_type_map())
     event = make_event(event_type)
     event.aggregate_version = AggregateVersion(1)
-    restored = convertor.from_orm(convertor.to_orm(event))
+    restored = event_models.from_orm(event_models.to_orm(event))
     aggregate = aggregate_type.rehydrate([restored])
 
     assert aggregate.id == event.aggregate_id
@@ -143,3 +145,13 @@ def test_rehydrate(
         aggregate.current_version == aggregate.loaded_version == event.aggregate_version
     )
     assert not aggregate.pull_events()
+
+
+@pytest.mark.parametrize("key", ['["1"]', '["1", "2", "3"]', '[1, "2"]', "invalid"])
+def test_invalid_stream_key(key: str) -> None:
+    stream = AggregateStreamModelConvertor.from_event(
+        make_event(MessageCreatedDomainEvent)
+    )
+    stream.stream_key = key
+    with pytest.raises(ModelConversionException):
+        AggregateStreamModelConvertor.from_orm(stream)

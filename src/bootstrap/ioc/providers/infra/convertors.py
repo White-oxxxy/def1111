@@ -13,12 +13,14 @@ from src.infra.adapters.inbox_outbox.convertors.inbox import (
 from src.infra.adapters.inbox_outbox.convertors.integration import (
     IntegrationEventMessageConvertor,
 )
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
 from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
     OutboxMessageIntegrationEventConvertor,
 )
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
+    OutboxEventMapper,
+)
+from src.infra.adapters.inbox_outbox.validator import IntegrationEventValidator
 from src.infra.convertors.analytics import AnalyticsDocumentConvertor
 from src.infra.convertors.message import MessageDocumentConvertor
 
@@ -35,9 +37,8 @@ class ConvertorsProvider(Provider):
         IntegrationEventMessageConvertor,
         scope=Scope.APP,
     )
-    inbox_message = provide(IntegrationEventInboxMessageConvertor, scope=Scope.APP)
-    outbox_message = provide(OutboxMessageIntegrationEventConvertor, scope=Scope.APP)
-    domain_event_outbox_message = provide(
-        DomainEventOutboxMessageConvertor,
-        scope=Scope.APP,
-    )
+    integration_validator = provide(IntegrationEventValidator, scope=Scope.APP)
+    inbox_convertor = provide(IntegrationEventInboxMessageConvertor, scope=Scope.APP)
+    outbox_convertor = provide(OutboxMessageIntegrationEventConvertor, scope=Scope.APP)
+    inbox_event_mapper = provide(InboxEventMapper, scope=Scope.APP)
+    outbox_event_mapper = provide(OutboxEventMapper, scope=Scope.APP)

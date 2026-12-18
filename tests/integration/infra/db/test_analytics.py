@@ -10,7 +10,7 @@ from types_aiobotocore_s3.client import S3Client
 from src.application.ports.media_storage.port import MediaFile, MediaStorage
 from src.application.ports.media_storage.reference import MediaReference
 from src.domain.event.message import MessageCreatedDomainEvent
-from src.infra.db.convertors.domain_event import DomainEventModelConvertor
+from src.infra.adapters.event_store.mapper import DomainEventModelMapper
 from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
 from src.infra.db.convertors.media_file import MediaFileModelConvertor
 from src.infra.db.convertors.projection import (
@@ -56,7 +56,7 @@ async def test_event_store_and_positions(
 ) -> None:
     event = make_event(MessageCreatedDomainEvent)
     streams = await container.get(AggregateStreamModelConvertor)
-    events = await container.get(DomainEventModelConvertor)
+    events = await container.get(DomainEventModelMapper)
     stream = streams.from_event(event)
     saved = await persist(session, stream)
     assert streams.from_orm(saved) == streams.from_orm(stream)

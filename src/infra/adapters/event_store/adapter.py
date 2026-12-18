@@ -21,11 +21,12 @@ from src.domain.uuid7 import uuid7_native
 from src.domain.values.aggregate import AggregateVersion
 from src.domain.values.entity import EntityIdValue
 from src.infra.adapters.event_store.exception import EventStoreIntegrityException
+from src.infra.adapters.event_store.mapper import DomainEventModelMapper
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.context import LogContext
-from src.infra.db.convertors.domain_event import DomainEventModelConvertor
 from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
 from src.infra.db.models.event_store import AggregateStreamModel, DomainEventModel
+from src.infra.db.policies.stream import StreamKeyPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ logger = logging.getLogger(__name__)
 class SQLAlchemyEventStoreAdapter(EventStore):
     _session: AsyncSession
     _streams: AggregateStreamModelConvertor
-    _events: DomainEventModelConvertor
+    _events: DomainEventModelMapper
 
     @override
     async def find_stream(self, key: StreamKey) -> EntityIdValue | None:
@@ -172,7 +173,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
                 if not isinstance(event, ActivityDomainEvent):
                     raise CorruptedStreamException()
 
-                key = self._streams.key_from_event(event)
+                key = StreamKeyPolicy.for_event(event)
                 if (
                     key.aggregate_type != aggregate_type
                     or self._streams.encode_key(key) != stream_key
@@ -210,7 +211,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
         if not isinstance(first, ActivityDomainEvent):
             raise InvalidEventBatchException()
 
-        key = self._streams.key_from_event(first)
+        key = StreamKeyPolicy.for_event(first)
         aggregate_id = first.aggregate_id.value
         version = expected_version.value
 
@@ -226,7 +227,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
                     not isinstance(event, ActivityDomainEvent)
                     or event.aggregate_id != first.aggregate_id
                     or event.aggregate_version.value != version + offset
-                    or self._streams.key_from_event(event) != key
+                    or StreamKeyPolicy.for_event(event) != key
                 ):
                     raise InvalidEventBatchException()
 

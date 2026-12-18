@@ -18,12 +18,12 @@ from sqlalchemy.exc import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infra.adapters.inbox_outbox.adapters.pending import next_pending
-from src.infra.adapters.inbox_outbox.convertors.inbox import (
-    IntegrationEventInboxMessageConvertor,
-)
 from src.infra.adapters.inbox_outbox.exception.inbox import (
     InboxMessageAlreadyExistException,
     InboxMessageNotFoundException,
+)
+from src.infra.adapters.inbox_outbox.mappers import (
+    InboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.message import (
     InboxMessage,
@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 class SQLAlchemyInboxAdapter(Inbox):
     _session: AsyncSession
     _model_message_convertor: InboxMessageModelConvertor
-    _integration_event_message_convertor: IntegrationEventInboxMessageConvertor
+    _events: InboxEventMapper
 
     @override
     async def add(
@@ -61,11 +61,9 @@ class SQLAlchemyInboxAdapter(Inbox):
             operation="inbox.add",
             subscription=subscription.value,
         ):
-            message: InboxMessage = (
-                self._integration_event_message_convertor.to_message(
-                    event=event,
-                    subscription=subscription,
-                )
+            message: InboxMessage = self._events.to_message(
+                event=event,
+                subscription=subscription,
             )
 
             message_orm: InboxMessageModel = self._model_message_convertor.to_orm(
@@ -152,9 +150,7 @@ class SQLAlchemyInboxAdapter(Inbox):
                     model=message_orm
                 )
 
-                event: BaseIntegrationEvent = (
-                    self._integration_event_message_convertor.to_event(message=message)
-                )
+                event: BaseIntegrationEvent = self._events.to_event(message=message)
 
                 return event
 
@@ -304,10 +300,8 @@ class SQLAlchemyInboxAdapter(Inbox):
                             self._model_message_convertor.from_orm(model=message_orm)
                         )
 
-                        event: BaseIntegrationEvent = (
-                            self._integration_event_message_convertor.to_event(
-                                message=inbox_message
-                            )
+                        event: BaseIntegrationEvent = self._events.to_event(
+                            message=inbox_message
                         )
 
                         events.append(event)

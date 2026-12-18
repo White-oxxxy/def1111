@@ -207,9 +207,7 @@ async def test_failed_flush_uses_context_after_the_row_expires(
         adapter = inbox.SQLAlchemyInboxAdapter(session, MagicMock(), MagicMock())
     else:
         monkeypatch.setattr(outbox, "next_pending", pending)
-        adapter = outbox.SQLAlchemyOutboxAdapter(
-            session, MagicMock(), MagicMock(), MagicMock()
-        )
+        adapter = outbox.SQLAlchemyOutboxAdapter(session, MagicMock(), MagicMock())
 
     with pytest.raises(SQLAlchemyError) as raised:
         if isinstance(adapter, inbox.SQLAlchemyInboxAdapter):

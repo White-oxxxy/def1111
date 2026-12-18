@@ -34,12 +34,12 @@ from src.infra.adapters.elasticsearch.adapter import (
 )
 from src.infra.adapters.elasticsearch.exception import ElasticsearchException
 from src.infra.adapters.elasticsearch.settings import ElasticsearchIndex
+from src.infra.adapters.event_store.mapper import DomainEventModelMapper
 from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
 )
-from src.infra.db.convertors.domain_event import DomainEventModelConvertor
 from src.infra.db.convertors.event_store import AggregateStreamModelConvertor
 from src.infra.db.models.event_store import AggregateStreamModel
 from src.infra.db.models.inbox import InboxMessageModel
@@ -55,7 +55,7 @@ async def enqueue(
     container: AsyncContainer,
     *events: ActivityDomainEvent,
 ) -> None:
-    convertor = await container.get(DomainEventModelConvertor)
+    convertor = await container.get(DomainEventModelMapper)
 
     for position, event in enumerate(events, 1):
         event.aggregate_id = events[0].aggregate_id
@@ -222,7 +222,7 @@ async def test_partial_failure_keeps_previous_offset(
     await enqueue(processors, container, created)
     client = await container.get(AsyncElasticsearch)
     adapter = await container.get(ElasticsearchAdapter)
-    convertor = await container.get(DomainEventModelConvertor)
+    convertor = await container.get(DomainEventModelMapper)
 
     async with container(context={AsyncSession: session}) as request:
         handler = await request.get(AnalyticsProjectionHandler)
@@ -283,7 +283,7 @@ async def test_missing_event_keeps_inbox_pending(
     created = make_event(MessageCreatedDomainEvent)
     created.aggregate_version = AggregateVersion(1)
     session = processors.session
-    convertor = await container.get(DomainEventModelConvertor)
+    convertor = await container.get(DomainEventModelMapper)
     client = await container.get(AsyncElasticsearch)
 
     async with processors.manager.transaction():

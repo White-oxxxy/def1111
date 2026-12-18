@@ -16,9 +16,6 @@ from src.infra.adapters.message_broker.integration_events.base import (
 
 
 class IntegrationEventInboxMessageConvertor:
-    def __init__(self, convertor: IntegrationEventMessageConvertor) -> None:
-        self._convertor = convertor
-
     @staticmethod
     @impl_converter(
         recipe=[
@@ -34,20 +31,7 @@ class IntegrationEventInboxMessageConvertor:
             ),
         ]
     )
-    def _convert_to_message(
+    def to_message(
         event: BaseIntegrationEvent,
         subscription: InboxSubscription,
     ) -> InboxMessage: ...
-
-    def to_message(
-        self,
-        event: BaseIntegrationEvent,
-        *,
-        subscription: InboxSubscription,
-    ) -> InboxMessage:
-        self._convertor.validate(event)
-
-        return self._convert_to_message(event, subscription)
-
-    def to_event(self, message: InboxMessage) -> BaseIntegrationEvent:
-        return self._convertor.to_event(message=message)

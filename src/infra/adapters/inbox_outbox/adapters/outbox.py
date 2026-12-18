@@ -19,15 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.event.base import DomainEvent
 from src.infra.adapters.inbox_outbox.adapters.pending import next_pending
-from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
-    DomainEventOutboxMessageConvertor,
-)
-from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
-    OutboxMessageIntegrationEventConvertor,
-)
 from src.infra.adapters.inbox_outbox.exception.outbox import (
     OutboxMessageAlreadyExistException,
     OutboxMessageNotFoundException,
+)
+from src.infra.adapters.inbox_outbox.mappers import (
+    OutboxEventMapper,
 )
 from src.infra.adapters.inbox_outbox.message import (
     MessageStatus,
@@ -50,16 +47,12 @@ logger = logging.getLogger(__name__)
 class SQLAlchemyOutboxAdapter(Outbox):
     _session: AsyncSession
     _model_message_convertor: OutboxMessageModelConvertor
-    _domain_event_message_convertor: DomainEventOutboxMessageConvertor
-    _message_integration_event_convertor: OutboxMessageIntegrationEventConvertor
+    _events: OutboxEventMapper
 
     @override
     async def add(self, event: DomainEvent | BaseIntegrationEvent) -> None:
         with event_log_context(event, operation="outbox.add"):
-            if isinstance(event, DomainEvent):
-                message = self._domain_event_message_convertor.to_message(event=event)
-            else:
-                message = self._message_integration_event_convertor.to_message(event)
+            message = self._events.to_message(event)
 
             message_orm: OutboxMessageModel = self._model_message_convertor.to_orm(
                 message=message
@@ -128,9 +121,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
                     model=message_orm
                 )
 
-                event: BaseIntegrationEvent = (
-                    self._message_integration_event_convertor.to_event(message=message)
-                )
+                event: BaseIntegrationEvent = self._events.to_event(message=message)
 
                 return event
 
@@ -302,10 +293,8 @@ class SQLAlchemyOutboxAdapter(Outbox):
                             self._model_message_convertor.from_orm(model=message_orm)
                         )
 
-                        event: BaseIntegrationEvent = (
-                            self._message_integration_event_convertor.to_event(
-                                message=outbox_message
-                            )
+                        event: BaseIntegrationEvent = self._events.to_event(
+                            message=outbox_message
                         )
 
                         events.append(event)
