@@ -30,6 +30,9 @@ from src.infra.adapters.observations.reaction_factory import ReactionCommandFact
 from src.infra.adapters.observations.reaction_validator import (
     ReactionObservationValidator,
 )
+from src.infra.adapters.observations.stage_convertor import StageObservationConvertor
+from src.infra.adapters.observations.stage_factory import StageCommandFactory
+from src.infra.adapters.observations.stage_validator import StageObservationValidator
 from src.infra.adapters.observations.validator import MessageObservationValidator
 from src.infra.adapters.observations.voice_convertor import VoiceObservationConvertor
 from src.infra.adapters.observations.voice_factory import VoiceCommandFactory
@@ -46,6 +49,9 @@ class ConvertorsProvider(Provider):
     voice_observation = provide(VoiceObservationConvertor, scope=Scope.APP)
     voice_command_factory = provide(VoiceCommandFactory, scope=Scope.APP)
     voice_validator = provide(VoiceObservationValidator, scope=Scope.APP)
+    stage_observation = provide(StageObservationConvertor, scope=Scope.APP)
+    stage_command_factory = provide(StageCommandFactory, scope=Scope.APP)
+    stage_validator = provide(StageObservationValidator, scope=Scope.APP)
     reaction_validator = provide(ReactionObservationValidator, scope=Scope.APP)
     reaction_command_factory = provide(ReactionCommandFactory, scope=Scope.APP)
     reaction_observation = provide(ReactionObservationConvertor, scope=Scope.APP)

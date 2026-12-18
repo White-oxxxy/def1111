@@ -34,6 +34,12 @@ from src.infra.adapters.message_broker.integration_events.reaction_observation i
     ReactionRemovalObservedIntegrationEvent,
     ReactionSnapshotObservedIntegrationEvent,
 )
+from src.infra.adapters.message_broker.integration_events.stage_observation import (
+    StageDeletionObservedIntegrationEvent,
+    StageInstanceObservedIntegrationEvent,
+    StageObservation,
+    StageUpdateObservedIntegrationEvent,
+)
 from src.infra.adapters.message_broker.integration_events.voice_observation import (
     ObservedVoiceFlags,
     VoiceObservation,
@@ -246,4 +252,51 @@ def voice_observation(
         event = replace(event, source="reconciliation")
     if request.param in ("disconnected", "absent"):
         event = replace(event, connected=False, channel_id=None, flags=None)
+    return event
+
+
+@pytest.fixture
+def stage_instance() -> StageInstanceObservedIntegrationEvent:
+    observation_id = uuid4()
+    return StageInstanceObservedIntegrationEvent(
+        aggregate_id=str(observation_id),
+        observation_id=observation_id,
+        observed_at=datetime.now(UTC),
+        guild_id="11",
+        channel_id="33",
+        stage_instance_id="44",
+        source="gateway",
+        topic="Эфир",
+    )
+
+
+@pytest.fixture(params=["created", "snapshot", "updated", "deleted"])
+def stage_observation(
+    request: pytest.FixtureRequest,
+    stage_instance: StageInstanceObservedIntegrationEvent,
+) -> StageObservation:
+    event = stage_instance
+    if request.param == "snapshot":
+        return replace(event, source="reconciliation")
+    if request.param == "updated":
+        return StageUpdateObservedIntegrationEvent(
+            aggregate_id=event.aggregate_id,
+            observation_id=event.observation_id,
+            observed_at=event.observed_at,
+            guild_id=event.guild_id,
+            channel_id=event.channel_id,
+            stage_instance_id=event.stage_instance_id,
+            source="gateway",
+            topic="Вопросы",
+        )
+    if request.param == "deleted":
+        return StageDeletionObservedIntegrationEvent(
+            aggregate_id=event.aggregate_id,
+            observation_id=event.observation_id,
+            observed_at=event.observed_at,
+            guild_id=event.guild_id,
+            channel_id=event.channel_id,
+            stage_instance_id=event.stage_instance_id,
+            source="gateway",
+        )
     return event
