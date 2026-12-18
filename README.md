@@ -12,7 +12,23 @@
 
 Для запуска с хоста используйте [config/config.toml](config/config.toml), для Compose — [config/docker.toml](config/docker.toml). Чтобы переопределить настройки, скопируйте подходящий файл в `config/config.local.toml`. Загрузчик выбирает явный путь, затем `CONFIG_PATH`, затем `./config/config.toml`.
 
+[Загрузчик](src/infra/config_loader.py) преобразует секции TOML в датаклассы через Adaptix, добавляет секреты из окружения и вызывает валидатор каждой загруженной секции. Например, [KafkaConfigValidator](src/infra/adapters/message_broker/config_validator.py) проверяет адреса, пару SASL и совместимость настроек доставки. Прямое создание датакласса только сохраняет переданные значения.
+
 При вызове `create_container(process="outbox")` [конфигурация процесса](src/bootstrap/config.py) проверяется до создания контейнера. [Провайдер Dishka](src/bootstrap/ioc/providers/config.py) передаёт экземпляры настроек адаптерам. Для независимой проверки TOML можно вызвать `load_process_config("outbox", path)`. Вызов `create_container()` без процесса сохраняет ленивую загрузку полного конфига для тестов компонентов.
+
+### Фабрики и провайдеры
+
+Приложение получает клиент или адаптер через Dishka. Фабрика собирает клиент из проверенных настроек при первом запросе. Провайдер управляет ресурсом в `Scope.APP` и закрывает его при завершении работы контейнера. Сессии БД открываются в `Scope.REQUEST`.
+
+| Фабрики | Провайдер |
+| --- | --- |
+| [KafkaBrokerFactory, SchemaRegistryClientFactory](src/infra/adapters/message_broker/factory.py) | [MessageBrokerProvider](src/bootstrap/ioc/providers/infra/message_broker.py) |
+| [CockroachEngineFactory, CockroachSessionFactory](src/infra/db/factory.py) | [DatabaseProvider](src/bootstrap/ioc/providers/infra/database.py) |
+| [ElasticsearchClientFactory](src/infra/adapters/elasticsearch/factory.py) | [ElasticsearchProvider](src/bootstrap/ioc/providers/infra/elasticsearch.py) |
+| [S3ClientFactory](src/infra/adapters/s3/factory.py) | [S3Provider](src/bootstrap/ioc/providers/infra/s3.py) |
+| [CollectorMediaClientFactory](src/infra/adapters/media_source/factory.py) | [MediaSourceProvider](src/bootstrap/ioc/providers/infra/media_source.py) |
+
+### Настройки процессов
 
 | Процесс | Обязательные секции помимо `logging` и `cockroach` |
 | --- | --- |
@@ -77,22 +93,28 @@ docker compose -f docker_compose/app.yaml -f docker_compose/messaging.yaml confi
 
 ## Kafka и Schema Registry
 
-[Фабрики клиентов](src/infra/adapters/message_broker/clients.py) получают настройки из секций `kafka` и `schema_registry`. Если задана пара учётных данных Kafka, подключение использует SASL/PLAIN поверх TLS. Для Basic Auth реестра укажите URL с HTTPS.
+[KafkaBrokerFactory и SchemaRegistryClientFactory](src/infra/adapters/message_broker/factory.py) получают настройки из секций `kafka` и `schema_registry`. Если задана пара учётных данных Kafka, подключение использует SASL/PLAIN поверх TLS. Для Basic Auth реестра укажите URL с HTTPS.
+
+В `[kafka]` задаются `bootstrap_servers`, `client_id`, `partitioner`, `enable_idempotence`, `acks` и `sasl_use_ssl`. Для непустых ключей маршрутизация требует CRC32 (`consistent_random` или `consistent`). Для публикации включите `enable_idempotence = true` и `acks = "all"` или `acks = -1`. При наличии логина и пароля требуется `sasl_use_ssl = true`.
+
+Параметры пула и сессий `pool_pre_ping`, `hide_parameters` и `expire_on_commit` находятся в `[cockroach]`. Для миграций используется та же секция. Оставляйте `hide_parameters = true`, чтобы параметры запросов не попадали в сообщения SQLAlchemy.
 
 [MessageBrokerProvider](src/bootstrap/ioc/providers/infra/message_broker.py) создаёт клиентов по первому запросу и закрывает их вместе с контейнером Dishka. Внутри одного приложения запросы используют общий `KafkaBroker`, `AsyncSchemaRegistryClient` и `SchemaRegistryCodec` с кешем сериализаторов.
 
-- Для публикации в `outbox` запросите порт `MessageBroker`. Адаптер кодирует события в Protobuf и ждёт подтверждения Kafka.
+- В процессе `outbox` получите `OutboxProcessor` в `Scope.REQUEST` и вызовите `await processor.process_next()`. Процессор выбирает маршрут, адаптер кодирует событие в Protobuf и ждёт подтверждения Kafka.
 - В `consumer` получите `SchemaRegistryCodec` и `KafkaBroker`, зарегистрируйте подписки и вызовите `await broker.start()`. [Пример обмена](tests/integration/infra/test_kafka.py) использует отдельный контейнер для каждого процесса.
 
 ## Protobuf
 
-Сборка 1.4.0 содержит 14 контрактов наблюдений Collector версии 1 для всех 17 команд наблюдений. [Обработчик голоса](src/infra/adapters/observations/voice.py) различает изменение состояния, сверку и разрыв наблюдения. [Обработчик Stage](src/infra/adapters/observations/stage.py) различает запуск, обнаружение идущего эфира, обновление темы и завершение.
+Сборка 1.5.0 содержит 14 контрактов наблюдений Collector версии 1 для всех 17 команд наблюдений. [Обработчик голоса](src/infra/adapters/observations/voice.py) различает изменение состояния, сверку и разрыв наблюдения. [Обработчик Stage](src/infra/adapters/observations/stage.py) различает запуск, обнаружение идущего эфира, обновление темы и завершение.
 
 [Обработчик реакций](src/infra/adapters/observations/reaction.py) принимает добавление, снятие, очистку всех реакций или одного эмодзи и полный снимок активных реакций. Для снимка обязательны `source=reconciliation`, `complete=true` и уникальные ключи реакций.
 
 Четыре контракта описывают сообщения. [Обработчик Inbox](src/infra/adapters/observations/message.py) принимает создание через Gateway и снимок из истории (`message.observed`), правку (`message.updated`), одиночное и массовое удаление (`message.deleted` и `messages.bulk_deleted`). Все типы сообщений сервера учитываются, включая системные. При первом подключении записи ленты в существующий индекс добавляются недостающие поля `message_type` и `author_is_bot`. Для этого роли записи нужны права на изменение маппинга. Старые документы читаются без этих признаков.
 
 [Мапперы Inbox и Outbox](src/infra/adapters/inbox_outbox/mappers.py) проверяют тип и версию контракта, а для Outbox также разрешение на публикацию. [MessageCommandFactory](src/infra/adapters/observations/factory.py) передаёт событие [валидатору](src/infra/adapters/observations/validator.py) и выбирает метод [конвертора Adaptix](src/infra/adapters/observations/convertor.py).
+
+Для публикации [OutboxProcessor](src/infra/adapters/inbox_outbox/processors/outbox.py) получает [KafkaEventRouter](src/infra/adapters/message_broker/routing.py) через Dishka. Маршрут и поля ключа заданы в `events.lock`. Уведомления проекций идут в `discord.analytics.activity.v1`, подтверждения файлов — в `discord.analytics.media.v1`, события Core — в `discord.core.events.v1`. [Правила доставки](https://github.com/White-oxxxy/discord-contracts/blob/develop/docs/kafka.md) описывают также входные топики Collector. Воркеры приёма остаются отдельным этапом.
 
 Исходники схем Kafka и каталог событий находятся в [discord-contracts](https://github.com/White-oxxxy/discord-contracts). Analytics использует готовый [дескриптор](src/infra/adapters/message_broker/protobuf/events.pb). В [events.lock](src/infra/adapters/message_broker/protobuf/events.lock) зафиксированы версия сборки, SHA-256 и каталог. Для сборки, запуска и тестов сервиса достаточно этих файлов. Компилятор Protobuf и соседний репозиторий нужны только при обновлении или сверке с исходниками.
 
@@ -115,9 +137,13 @@ docker compose -f docker_compose/app.yaml -f docker_compose/messaging.yaml confi
 bucket = "media"
 region = "us-east-1"
 endpoint_url = "http://127.0.0.1:5000"
+signature_version = "s3v4"
 
 [collector]
 url = "https://collector.example/media/"
+timeout_seconds = 30
+follow_redirects = false
+trust_env = false
 ```
 
 Клиент S3 использует стандартные источники учётных данных AWS, включая профиль, роль или переменные `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` и `AWS_SESSION_TOKEN`. Хранилище должно поддерживать условное создание объекта с `If-None-Match: *`.
@@ -126,11 +152,11 @@ url = "https://collector.example/media/"
 
 ## CockroachDB
 
-[DatabaseProvider](src/bootstrap/ioc/providers/infra/database.py) создаёт движок и фабрику сессий один раз на контейнер приложения. Каждому HTTP-запросу или вызову обработчика очереди нужен отдельный контекст `async with app() as request`. В нём процессор, обработчик команды, EventStore, Inbox и Outbox используют одну `AsyncSession`.
+[DatabaseProvider](src/bootstrap/ioc/providers/infra/database.py) получает движок и `async_sessionmaker` от фабрик один раз на контейнер приложения. Каждому HTTP-запросу или вызову обработчика очереди нужен отдельный контекст `async with app() as request`. В нём процессор, обработчик команды, EventStore, Inbox и Outbox используют одну `AsyncSession`.
 
 Границы транзакции задаёт вызывающий код через `TransactionalManager.transaction()`. При выходе из контекста запроса Dishka закрывает сессию, незавершённая транзакция откатывается. При закрытии приложения провайдер вызывает `engine.dispose()`. Для параллельной обработки открывайте отдельный контекст для каждой задачи.
 
-[Фабрику движка](src/infra/db/engine.py) и [фабрику сессий](src/infra/db/session.py) можно использовать без Dishka. В таком случае вызывающий код закрывает сессии и освобождает пул соединений.
+[CockroachEngineFactory и CockroachSessionFactory](src/infra/db/factory.py) можно использовать без Dishka. В таком случае вызывающий код закрывает сессии и освобождает пул соединений.
 
 ### Миграции CockroachDB
 
