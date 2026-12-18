@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 from uuid import UUID
 
 from httpx2 import AsyncClient, HTTPError
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 class CollectorMediaSourceAdapter(MediaSource):
     _client: AsyncClient
 
+    @override
     async def download(self, capture_id: UUID, *, size_bytes: int) -> MediaFile:
         with LogContext(operation="collector.media.download", aggregate_id=capture_id):
             try:

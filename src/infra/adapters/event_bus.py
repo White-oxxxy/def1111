@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.ports.event_bus import EventBus
 from src.application.ports.media_storage.metadata import MediaUpload
@@ -19,9 +20,11 @@ logger = logging.getLogger(__name__)
 class EventBusAdapter(EventBus):
     _outbox: Outbox
 
+    @override
     async def publish(self, event: DomainEvent) -> None:
         await self._publish(event)
 
+    @override
     async def publish_media_stored(self, upload: MediaUpload) -> None:
         reference = upload.reference
         await self._publish(

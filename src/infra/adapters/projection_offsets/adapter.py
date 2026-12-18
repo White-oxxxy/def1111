@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 class SQLAlchemyProjectionOffsets(ProjectionOffsets):
     _session: AsyncSession
 
+    @override
     async def get_for_update(self, key: ProjectionKey) -> int | None:
         with LogContext(
             operation="projection_offsets.get_for_update",
@@ -34,6 +36,7 @@ class SQLAlchemyProjectionOffsets(ProjectionOffsets):
 
             return await self._session.scalar(statement)
 
+    @override
     async def advance(self, key: ProjectionKey, version: int) -> None:
         with LogContext(
             operation="projection_offsets.advance",

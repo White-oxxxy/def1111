@@ -25,14 +25,11 @@ def _decode_key(value: str) -> tuple[str, str]:
     except json.JSONDecodeError as err:
         raise ModelConversionException() from err
 
-    if (
-        not isinstance(key, list)
-        or len(key) != 2
-        or not all(isinstance(part, str) for part in key)
-    ):
-        raise ModelConversionException()
-
-    return key[0], key[1]
+    match key:
+        case [str(guild_id), str(entity_id)]:
+            return guild_id, entity_id
+        case _:
+            raise ModelConversionException()
 
 
 class AggregateStreamModelConvertor:

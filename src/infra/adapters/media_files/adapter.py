@@ -2,6 +2,7 @@ import logging
 from asyncio import sleep
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import override
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, func, select, update
@@ -58,6 +59,7 @@ class SQLAlchemyMediaFileDataMapper(MediaFileDataMapper):
             MediaFileModel.lease_until > func.now(),
         )
 
+    @override
     async def reserve(self, upload: MediaUpload) -> MediaReservation:
         reference = upload.reference
         with LogContext(operation="media_files.reserve", file_id=reference.file_id):
@@ -218,6 +220,7 @@ class SQLAlchemyMediaFileDataMapper(MediaFileDataMapper):
 
         return None
 
+    @override
     async def claim(self, duration: timedelta) -> MediaUploadLease | None:
         with LogContext(operation="media_files.claim"):
             row = await self._next_available()
@@ -263,6 +266,7 @@ class SQLAlchemyMediaFileDataMapper(MediaFileDataMapper):
                 attempts=row.attempts,
             )
 
+    @override
     async def mark_ready(self, lease: MediaUploadLease) -> bool:
         with LogContext(
             operation="media_files.mark_ready",
@@ -282,6 +286,7 @@ class SQLAlchemyMediaFileDataMapper(MediaFileDataMapper):
 
             return await self._session.scalar(statement) is not None
 
+    @override
     async def record_failure(
         self,
         lease: MediaUploadLease,
@@ -309,6 +314,7 @@ class SQLAlchemyMediaFileDataMapper(MediaFileDataMapper):
 
             return await self._session.scalar(statement) is not None
 
+    @override
     async def requeue(self, file_id: UUID) -> bool:
         with LogContext(operation="media_files.requeue", file_id=file_id):
             statement = (

@@ -1,8 +1,9 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import Nullable, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +36,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
     _streams: AggregateStreamModelConvertor
     _events: DomainEventModelConvertor
 
+    @override
     async def find_stream(self, key: StreamKey) -> EntityIdValue | None:
         statement = select(AggregateStreamModel.aggregate_id).where(
             AggregateStreamModel.aggregate_type == key.aggregate_type.value,
@@ -44,6 +46,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
 
         return EntityIdValue(aggregate_id) if aggregate_id is not None else None
 
+    @override
     async def get_or_create_stream(self, key: StreamKey) -> EntityIdValue:
         with LogContext(
             operation="event_store.get_or_create_stream",
@@ -85,6 +88,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
 
             return EntityIdValue(aggregate_id)
 
+    @override
     async def has_observation(
         self,
         aggregate_id: EntityIdValue,
@@ -101,6 +105,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
 
         return bool(await self._session.scalar(statement))
 
+    @override
     async def get_current_agg_version(
         self,
         aggregate_id: EntityIdValue,
@@ -115,6 +120,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
 
         return AggregateVersion(version)
 
+    @override
     async def load(
         self,
         aggregate_id: EntityIdValue,
@@ -138,7 +144,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
                     AggregateStreamModel.current_version,
                     AggregateStreamModel.aggregate_type,
                     AggregateStreamModel.stream_key,
-                    DomainEventModel,
+                    Nullable(DomainEventModel),
                 )
                 .outerjoin(DomainEventModel, join_condition)
                 .where(AggregateStreamModel.aggregate_id == aggregate_id.value)
@@ -189,6 +195,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
 
             return events
 
+    @override
     async def save(
         self,
         events: list[DomainEvent],
@@ -213,7 +220,7 @@ class SQLAlchemyEventStoreAdapter(EventStore):
             aggregate_type=key.aggregate_type.value,
             observation_id=observation_id,
         ):
-            models = []
+            models: list[DomainEventModel] = []
             for offset, event in enumerate(events, start=1):
                 if (
                     not isinstance(event, ActivityDomainEvent)

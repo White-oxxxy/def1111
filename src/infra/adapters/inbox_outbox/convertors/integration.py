@@ -2,7 +2,6 @@ from collections.abc import Callable
 from dataclasses import fields
 from datetime import UTC, datetime
 from functools import cache
-from typing import cast
 
 from adaptix import P, Retort, dumper, name_mapping
 from adaptix.load_error import LoadError
@@ -59,7 +58,7 @@ class IntegrationEventMessageConvertor:
     @cache
     def _payload_dumper(
         event_class: type[BaseIntegrationEvent],
-    ) -> Callable[[BaseIntegrationEvent], object]:
+    ) -> Callable[[BaseIntegrationEvent], dict[str, object]]:
         retort = IntegrationEventConvertor.retort.extend(
             recipe=[
                 name_mapping(
@@ -90,7 +89,7 @@ class IntegrationEventMessageConvertor:
         try:
             dump = IntegrationEventMessageConvertor._payload_dumper(type(event))
 
-            return cast(dict[str, object], dump(event))
+            return dump(event)
 
         except Exception as err:
             raise IntegrationEventConversionException(event_id=event.event_id) from err
@@ -106,9 +105,8 @@ class IntegrationEventMessageConvertor:
             raise IntegrationEventConversionException(event_id=message.event_id)
 
         try:
-            data = cast(
-                dict[str, object],
-                IntegrationEventMessageConvertor._retort.dump(message),
+            data: dict[str, object] = IntegrationEventMessageConvertor._retort.dump(
+                message
             )
 
             return IntegrationEventConvertor.from_dict(data, event_type)

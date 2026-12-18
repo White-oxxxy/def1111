@@ -1,7 +1,6 @@
 from dataclasses import fields
 from datetime import UTC, datetime
 from operator import attrgetter
-from typing import cast
 from uuid import UUID
 
 from adaptix import Chain, ExtraForbid, Retort, dumper, loader, name_mapping, validator
@@ -115,7 +114,7 @@ class DomainEventModelConvertor:
             raise DomainEventConversionException(event_id=event.id)
 
         try:
-            data = cast(dict[str, object], self._retort.dump(event))
+            data: dict[str, object] = self._retort.dump(event)
 
             return DomainEventModel(
                 aggregate_id=event.aggregate_id.value,

@@ -66,11 +66,13 @@ class OutboxMessageModel(TimedBaseModel):
             source_context,
             aggregate_type,
             aggregate_id,
-            postgresql_where=status.in_((MessageStatus.PENDING, MessageStatus.PROCESSING)),
+            postgresql_where=status.in_(
+                (MessageStatus.PENDING, MessageStatus.PROCESSING)
+            ),
         ),
         Index(
             "ix_outbox_event_id_processing",
             "event_id",
-            postgresql_where=(status == MessageStatus.PROCESSING)
+            postgresql_where=(status == MessageStatus.PROCESSING),
         ),
     )

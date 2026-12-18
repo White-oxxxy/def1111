@@ -3,12 +3,7 @@ from functools import cache
 from operator import attrgetter
 
 from adaptix import P, Provider
-from adaptix.conversion import (
-    allow_unlinked_optional,
-    coercer,
-    get_converter,
-    link,
-)
+from adaptix.conversion import allow_unlinked_optional, coercer, get_converter, link
 
 from src.domain.event.base import DomainEvent
 from src.domain.values.aggregate import AggregateVersion

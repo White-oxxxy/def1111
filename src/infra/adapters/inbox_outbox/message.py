@@ -7,7 +7,6 @@ from datetime import (
     datetime,
 )
 from enum import StrEnum
-from typing import Any
 from uuid import UUID
 
 from src.domain.uuid7 import uuid7_native
@@ -39,7 +38,7 @@ class OutboxMessage:
     aggregate_id: str
     aggregate_type: str
     aggregate_version: int | None = None
-    payload: dict[str, Any]
+    payload: dict[str, object]
     source_context: str
     status: MessageStatus = field(default=MessageStatus.PENDING)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -60,7 +59,7 @@ class InboxMessage:
     aggregate_id: str
     aggregate_type: str
     aggregate_version: int | None = None
-    payload: dict[str, Any]
+    payload: dict[str, object]
     source_context: str
     status: MessageStatus = field(default=MessageStatus.PENDING)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))

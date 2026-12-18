@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 from uuid import UUID
 
 from sqlalchemy import (
@@ -52,6 +53,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
     _domain_event_message_convertor: DomainEventOutboxMessageConvertor
     _message_integration_event_convertor: OutboxMessageIntegrationEventConvertor
 
+    @override
     async def add(self, event: DomainEvent | BaseIntegrationEvent) -> None:
         with event_log_context(event, operation="outbox.add"):
             if isinstance(event, DomainEvent):
@@ -82,6 +84,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
                     event_id=message.event_id
                 ) from err
 
+    @override
     async def get_next_pending(self) -> BaseIntegrationEvent | None:
         with LogContext(operation="outbox.get_next_pending"):
             message_orm = await next_pending(self._session, OutboxMessageModel)
@@ -131,6 +134,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
 
                 return event
 
+    @override
     async def mark_as_published(self, event_id: UUID) -> None:
         stmt: Update = (
             update(OutboxMessageModel)
@@ -184,6 +188,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
                     },
                 )
 
+    @override
     async def mark_as_failed(self, event_id: UUID) -> None:
         stmt: Update = (
             update(OutboxMessageModel)
@@ -237,6 +242,7 @@ class SQLAlchemyOutboxAdapter(Outbox):
                     },
                 )
 
+    @override
     async def to_publish(self) -> list[BaseIntegrationEvent]:
         stmt: Select[OutboxMessageModel] = (
             select(OutboxMessageModel)

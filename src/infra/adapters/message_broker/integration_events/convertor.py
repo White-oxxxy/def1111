@@ -1,5 +1,3 @@
-from typing import cast
-
 from adaptix import Chain, Retort, dumper
 
 from src.infra.adapters.message_broker.integration_events.base import (
@@ -16,9 +14,7 @@ class IntegrationEventConvertor:
 
     @staticmethod
     def to_dict(event: BaseIntegrationEvent) -> dict[str, object]:
-        data = cast(dict[str, object], IntegrationEventConvertor.retort.dump(event))
-
-        return data
+        return IntegrationEventConvertor.retort.dump(event)
 
     @staticmethod
     def from_dict[T: BaseIntegrationEvent](

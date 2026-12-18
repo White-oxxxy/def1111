@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from typing import cast
 
 from adaptix import Chain, Retort, dumper, validator
 from adaptix.load_error import LoadError
@@ -24,7 +23,7 @@ class AnalyticsDocumentConvertor:
     )
 
     def to_document(self, item: object) -> dict[str, object]:
-        return cast(dict[str, object], self._retort.dump(item))
+        return self._retort.dump(item)
 
     def from_document[T](self, source: dict[str, object], model: type[T]) -> T:
         try:

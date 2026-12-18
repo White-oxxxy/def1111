@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 from uuid import UUID
 
 from sqlalchemy import (
@@ -48,6 +49,7 @@ class SQLAlchemyInboxAdapter(Inbox):
     _model_message_convertor: InboxMessageModelConvertor
     _integration_event_message_convertor: IntegrationEventInboxMessageConvertor
 
+    @override
     async def add(
         self,
         event: BaseIntegrationEvent,
@@ -95,6 +97,7 @@ class SQLAlchemyInboxAdapter(Inbox):
                     event_id=event.event_id
                 ) from err
 
+    @override
     async def get_next_pending(
         self,
         *,
@@ -155,6 +158,7 @@ class SQLAlchemyInboxAdapter(Inbox):
 
                 return event
 
+    @override
     async def mark_as_processed(
         self,
         event_id: UUID,
@@ -163,6 +167,7 @@ class SQLAlchemyInboxAdapter(Inbox):
     ) -> None:
         await self._finish(event_id, subscription, MessageStatus.PROCESSED)
 
+    @override
     async def mark_as_failed(
         self,
         event_id: UUID,
@@ -229,6 +234,7 @@ class SQLAlchemyInboxAdapter(Inbox):
                 },
             )
 
+    @override
     async def to_processed(
         self,
         *,

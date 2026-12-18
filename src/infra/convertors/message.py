@@ -1,6 +1,5 @@
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import cast
 
 from adaptix import Retort, dumper
 from adaptix.load_error import LoadError
@@ -24,7 +23,7 @@ class MessageDocumentConvertor:
         return message
 
     def to_document(self, message: MessageReadModel) -> dict[str, object]:
-        return cast(dict[str, object], self._retort.dump(self._redact(message)))
+        return self._retort.dump(self._redact(message))
 
     def from_document(self, document: dict[str, object]) -> MessageReadModel:
         try:

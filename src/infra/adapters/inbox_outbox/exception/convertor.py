@@ -3,7 +3,6 @@ from abc import (
     abstractmethod,
 )
 from dataclasses import dataclass
-from typing import override
 
 from src.infra.adapters.exception import InfraAdaptersException
 
@@ -19,10 +18,8 @@ class ConvertorException(
 ):
     @property
     @abstractmethod
-    @override
     def message(self) -> str:
         return "Convertor exception!"
 
-    @override
     def __str__(self) -> str:
         return self.message

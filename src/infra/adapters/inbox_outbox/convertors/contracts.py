@@ -1,6 +1,5 @@
 from collections.abc import ItemsView, ValuesView
 from dataclasses import fields
-from typing import override
 
 from src.domain.event import (
     event,
@@ -163,7 +162,6 @@ class IntegrationEventTypeMap:
     def __len__(self) -> int:
         return len(self._map)
 
-    @override
     def __repr__(self) -> str:
         return f"IntegrationEventTypeMap({self._map})"
 
