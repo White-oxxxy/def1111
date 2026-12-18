@@ -45,6 +45,7 @@ from src.infra.adapters.message_broker.integration_events.voice import (
     VoicePresenceDiscoveredIntegrationEvent,
 )
 from src.infra.adapters.message_broker.protobuf import convertor as protobuf_convertor
+from src.infra.adapters.message_broker.routing import KafkaEventRouter
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from tests.factories.events import make_event
 
@@ -89,17 +90,23 @@ async def test_contract_round_trip(
     assert "event_version" not in outbox.payload
     assert published.accurate_at == event.created_at
     assert "event_id" not in outbox.payload
-    data = await codec.encode("contracts", published)
+    topic, key = KafkaEventRouter().route(published)
+    if published.source_context == "Core":
+        assert (topic, key) == ("discord.core.events.v1", published.aggregate_id)
+    else:
+        assert topic == "discord.analytics.activity.v1"
+        assert key == f"{published.aggregate_type}:{published.aggregate_id}"
+    data = await codec.encode(topic, published)
     schema = await codec.client.get_schema(int.from_bytes(data[1:5], "big"))
     assert schema.schema_type == "PROTOBUF"
-    received = await codec.decode("contracts", data, contract)
+    received = await codec.decode(topic, data, contract)
     inbox = incoming.to_message(received, subscription=InboxSubscription.PROJECTION)
     assert inbox.subscription == InboxSubscription.PROJECTION
     assert "subscription" not in inbox.payload
     assert inbox.payload == outbox.payload
     assert incoming.to_event(inbox) == published
     assert await codec.client.get_subjects() == [
-        f"contracts-discord.events.v1.{contract.__name__}"
+        f"{topic}-discord.events.v1.{contract.__name__}"
     ]
 
 
@@ -174,9 +181,13 @@ async def test_media_transfer_contracts(
         size_bytes=staged.size_bytes,
         checksum=staged.checksum,
     )
+    router = KafkaEventRouter()
     for event in (staged, stored):
-        data = await codec.encode("media", event)
-        assert await codec.decode("media", data, type(event)) == event
+        topic, key = router.route(event)
+        assert topic == f"discord.{event.source_context.lower()}.media.v1"
+        assert key == str(capture_id)
+        data = await codec.encode(topic, event)
+        assert await codec.decode(topic, data, type(event)) == event
 
     assert (
         incoming.to_event(

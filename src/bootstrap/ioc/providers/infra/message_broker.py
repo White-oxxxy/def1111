@@ -10,6 +10,7 @@ from src.infra.adapters.message_broker.factory import (
     SchemaRegistryClientFactory,
 )
 from src.infra.adapters.message_broker.port import MessageBroker
+from src.infra.adapters.message_broker.routing import KafkaEventRouter
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from src.infra.adapters.message_broker.settings import SchemaRegistrySettings
 
@@ -17,6 +18,7 @@ from src.infra.adapters.message_broker.settings import SchemaRegistrySettings
 class MessageBrokerProvider(Provider):
     kafka_factory = provide(KafkaBrokerFactory, scope=Scope.APP)
     registry_factory = provide(SchemaRegistryClientFactory, scope=Scope.APP)
+    router = provide(KafkaEventRouter, scope=Scope.APP)
 
     @provide(scope=Scope.APP)
     async def kafka(self, factory: KafkaBrokerFactory) -> AsyncIterator[KafkaBroker]:

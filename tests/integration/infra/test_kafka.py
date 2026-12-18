@@ -1,10 +1,16 @@
 import asyncio
+from dataclasses import replace
+from uuid import uuid4
+from zlib import crc32
 
 import pytest
 from confluent_kafka.schema_registry import AsyncSchemaRegistryClient
 from dishka import AsyncContainer
-from faststream.confluent import KafkaBroker, KafkaMessage
+from faststream.confluent import KafkaBroker, KafkaMessage, Topic
 
+from src.infra.adapters.message_broker.integration_events.base import (
+    BaseIntegrationEvent,
+)
 from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
 )
@@ -23,6 +29,7 @@ from src.infra.adapters.message_broker.integration_events.voice_observation impo
 )
 from src.infra.adapters.message_broker.message import Message
 from src.infra.adapters.message_broker.port import MessageBroker
+from src.infra.adapters.message_broker.routing import KafkaEventRouter
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 
 
@@ -68,44 +75,83 @@ async def test_collector_stage(
     await _round_trip(kafka_apps, stage_observation)
 
 
+@pytest.mark.parametrize(
+    ("reaction_observation", "message_change"),
+    [("added", "bulk_delete")],
+    indirect=True,
+)
+async def test_channel_order(
+    kafka_apps: tuple[AsyncContainer, AsyncContainer],
+    observation: MessageObservedIntegrationEvent,
+    reaction_observation: ReactionObservation,
+    message_change: MessageObservation,
+) -> None:
+    observation_id = uuid4()
+    await _round_trip(
+        kafka_apps,
+        observation,
+        replace(reaction_observation, message_id=observation.message_id),
+        replace(
+            message_change,
+            observation_id=observation_id,
+            aggregate_id=str(observation_id),
+        ),
+    )
+
+
 async def _round_trip(
     kafka_apps: tuple[AsyncContainer, AsyncContainer],
-    event: EventDeletedIntegrationEvent
-    | MessageObservation
-    | VoiceObservation
-    | StageObservation
-    | ReactionObservation,
+    first: BaseIntegrationEvent,
+    *following: BaseIntegrationEvent,
 ) -> None:
     outbox, consumer = kafka_apps
     adapter = await outbox.get(MessageBroker)
     codec = await consumer.get(SchemaRegistryCodec)
     reader = await consumer.get(AsyncSchemaRegistryClient)
     broker = await consumer.get(KafkaBroker)
-    topic = "discord-analytics.registry-test"
-    result: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
+    router = await outbox.get(KafkaEventRouter)
+    stream, key = router.route(first)
+    topic = f"test.{stream}"
+    events = (first, *following)
+    expected_ids = {str(event.event_id) for event in events}
+    received: asyncio.Queue[KafkaMessage] = asyncio.Queue()
 
     @broker.subscriber(
-        topic,
-        group_id=f"registry-test-{event.event_id}",
+        Topic(topic, num_partitions=3),
+        group_id=f"registry-test-{first.event_id}",
         auto_offset_reset="earliest",
     )
     async def receive(message: KafkaMessage) -> None:
-        raw = message.raw_message
-        if isinstance(raw, tuple) or result.done():
-            return
-        if raw.key() == str(event.event_id).encode():
-            result.set_result(message.body)
+        if message.headers.get("event_id") in expected_ids:
+            received.put_nowait(message)
 
     await broker.start()
-    await adapter.publish_message(
-        key=str(event.event_id), queue_name=topic, p_message=Message(body=event)
-    )
-    data = await asyncio.wait_for(result, timeout=30)
-    schema = await reader.get_latest_version(
-        f"{topic}-discord.events.v1.{type(event).__name__}"
-    )
-    assert schema.schema.schema_type == "PROTOBUF"
-    if schema.schema_id is None:
-        pytest.fail("Registry returned no schema ID")
-    assert data[:5] == b"\x00" + schema.schema_id.to_bytes(4, "big")
-    assert await codec.decode(topic, data, type(event)) == event
+    for event in events:
+        assert router.route(event) == (stream, key)
+        await adapter.publish_message(
+            key=key,
+            queue_name=topic,
+            p_message=Message(body=event, headers={"event_id": str(event.event_id)}),
+        )
+
+    previous_offset = -1
+    for event in events:
+        message = await asyncio.wait_for(received.get(), timeout=30)
+        assert message.headers["event_id"] == str(event.event_id)
+        raw = message.raw_message
+        assert not isinstance(raw, tuple)
+        assert raw.key() == key.encode()
+        assert raw.partition() == crc32(key.encode()) % 3
+        offset = raw.offset()
+        assert offset is not None and offset > previous_offset
+        previous_offset = offset
+
+        schema = await reader.get_latest_version(
+            f"{topic}-discord.events.v1.{type(event).__name__}"
+        )
+        assert schema.schema.schema_type == "PROTOBUF"
+        if schema.schema_id is None:
+            pytest.fail("Registry returned no schema ID")
+        data = message.body
+        assert data[:5] == b"\x00" + schema.schema_id.to_bytes(4, "big")
+        assert await codec.decode(topic, data, type(event)) == event

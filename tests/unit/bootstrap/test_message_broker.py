@@ -6,8 +6,10 @@ from confluent_kafka.schema_registry import AsyncSchemaRegistryClient
 from faststream.confluent import KafkaBroker
 
 from src.bootstrap.ioc.container import create_container
+from src.infra.adapters.inbox_outbox.processors.outbox import OutboxProcessor
 from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
 from src.infra.adapters.message_broker.port import MessageBroker
+from src.infra.adapters.message_broker.routing import KafkaEventRouter
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 
 pytestmark = pytest.mark.usefixtures("clear_kafka_credentials")
@@ -43,6 +45,8 @@ url = "https://registry"
         monkeypatch.setattr(client, "aclose", close)
 
         async with app() as request:
+            router = await request.get(KafkaEventRouter)
+            processor = await request.get(OutboxProcessor)
             publisher = await request.get(MessageBroker)
             broker = await request.get(KafkaBroker)
             assert isinstance(publisher, FastStreamKafkaAdapter)
@@ -50,6 +54,8 @@ url = "https://registry"
             assert publisher.schema_registry is codec
 
         async with app() as request:
+            assert await request.get(KafkaEventRouter) is router
+            assert await request.get(OutboxProcessor) is not processor
             assert await request.get(MessageBroker) is publisher
             assert await request.get(KafkaBroker) is broker
             assert await request.get(AsyncSchemaRegistryClient) is client

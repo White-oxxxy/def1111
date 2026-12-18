@@ -26,7 +26,11 @@ from tests.fixtures.processors import Processors
 
 
 async def test_versioned_database_round_trip(processors: Processors) -> None:
-    @dataclass(frozen=True, slots=True, kw_only=True)
+    @dataclass(
+        frozen=True,
+        slots=True,
+        kw_only=True,
+    )
     class DeletedV2(EventDeletedIntegrationEvent):
         event_version: int = 2
 
@@ -55,7 +59,13 @@ async def test_publish_after_commit(processors: Processors) -> None:
     sent: list[BaseIntegrationEvent] = []
 
     async def publish(key: str, queue_name: str, p_message: Message) -> None:
-        assert queue_name == "test"
+        assert queue_name == "discord.core.events.v1"
+        assert p_message.headers == {
+            "source_context": "Core",
+            "event_type": "core.event_deleted",
+            "event_version": "1",
+            "event_id": str(processors.event.id),
+        }
         assert key == str(processors.event.aggregate_id.value)
         assert isinstance(p_message.body, EventDeletedIntegrationEvent)
         assert p_message.body.deleted_event_id == processors.event.deleted_event_id

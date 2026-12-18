@@ -25,6 +25,7 @@ from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.inbox_outbox.processors.outbox import OutboxProcessor
 from src.infra.adapters.media_files.handler import MediaStagedHandler
 from src.infra.adapters.message_broker.port import MessageBroker
+from src.infra.adapters.message_broker.routing import KafkaEventRouter
 from src.infra.adapters.transactional_manager.adapter import (
     SQLAlchemyTransactionalManagerAdapter,
 )
@@ -102,7 +103,7 @@ class Processors:
             self.outbox,
             self.broker,
             self.manager,
-            lambda event: ("test", event.aggregate_id),
+            KafkaEventRouter().route,
         )
 
     async def enqueue(self) -> None:

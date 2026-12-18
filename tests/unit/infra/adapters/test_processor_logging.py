@@ -22,6 +22,7 @@ from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
 )
 from src.infra.adapters.message_broker.port import MessageBroker
+from src.infra.adapters.message_broker.routing import KafkaEventRouter
 
 
 @pytest.fixture
@@ -103,3 +104,17 @@ async def test_outbox_preserves_event_context_on_retry_and_restores_outer_contex
     assert calls[0]["aggregate_id"] == event.aggregate_id
     assert calls[0]["topic"] == "events"
     outbox.mark_as_published.assert_awaited_once_with(event_id=event.event_id)
+
+
+async def test_invalid_key_fails_before_publication(
+    event: EventDeletedIntegrationEvent,
+    manager: MagicMock,
+) -> None:
+    outbox = AsyncMock(spec=Outbox)
+    outbox.get_next_pending.return_value = replace(event, aggregate_id="")
+    broker = AsyncMock(spec=MessageBroker)
+    processor = OutboxProcessor(outbox, broker, manager, KafkaEventRouter().route)
+
+    assert await processor.process_next() == MessageStatus.FAILED
+    outbox.mark_as_failed.assert_awaited_once_with(event_id=event.event_id)
+    broker.publish_message.assert_not_awaited()

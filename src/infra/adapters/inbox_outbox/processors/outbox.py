@@ -16,6 +16,7 @@ from src.infra.adapters.message_broker.integration_events.base import (
 )
 from src.infra.adapters.message_broker.message import Message
 from src.infra.adapters.message_broker.port import MessageBroker
+from src.infra.adapters.message_broker.routing import KafkaRoutingError
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ class OutboxProcessor:
     _outbox: Outbox
     _broker: MessageBroker
     _transactional_manager: TransactionalManager
-    _route: Callable[[BaseIntegrationEvent], tuple[str, str | None]]
+    _route: Callable[[BaseIntegrationEvent], tuple[str, str]]
 
     async def process_next(self) -> MessageStatus | None:
         async with self._transactional_manager.transaction():
@@ -34,20 +35,29 @@ class OutboxProcessor:
             if event is None:
                 return None
 
-            topic, key = self._route(event)
-
-            with event_log_context(event, topic=topic):
-                try:
+            topic = None
+            try:
+                topic, key = self._route(event)
+                with event_log_context(event, topic=topic):
                     await self._broker.publish_message(
                         key=key,
                         queue_name=topic,
-                        p_message=Message(body=event),
+                        p_message=Message(
+                            body=event,
+                            headers={
+                                "source_context": event.source_context,
+                                "event_type": event.event_type,
+                                "event_version": str(event.event_version),
+                                "event_id": str(event.event_id),
+                            },
+                        ),
                     )
-
-                except (
-                    EventSerializationException,
-                    SchemaCompatibilityException,
-                ) as err:
+            except (
+                KafkaRoutingError,
+                EventSerializationException,
+                SchemaCompatibilityException,
+            ) as err:
+                with event_log_context(event, topic=topic):
                     logger.error(
                         msg="Outbox processor: event rejected",
                         extra={
@@ -57,11 +67,9 @@ class OutboxProcessor:
                             "log_type": LogType.DEV,
                         },
                     )
-
                     await self._outbox.mark_as_failed(event_id=event.event_id)
+                return MessageStatus.FAILED
 
-                    return MessageStatus.FAILED
-
-                await self._outbox.mark_as_published(event_id=event.event_id)
+            await self._outbox.mark_as_published(event_id=event.event_id)
 
         return MessageStatus.PUBLISHED
