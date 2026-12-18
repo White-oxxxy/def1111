@@ -19,6 +19,7 @@ from src.infra.adapters.inbox_outbox.convertors.outbox.domain import (
 from src.infra.adapters.inbox_outbox.convertors.outbox.integration import (
     OutboxMessageIntegrationEventConvertor,
 )
+from tests.ioc.database import SessionContextProvider
 from tests.ioc.integration_events import EmptyEventTypeMapProvider
 
 
@@ -27,7 +28,7 @@ async def container(
     config_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncContainer]:
     monkeypatch.setenv("CONFIG_PATH", str(config_path))
-    app = create_container()
+    app = create_container(SessionContextProvider())
     try:
         yield app
     finally:

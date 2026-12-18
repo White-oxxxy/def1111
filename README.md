@@ -17,7 +17,7 @@
 | `outbox` | `kafka`, `schema_registry` для публикации |
 | `media` | `media_upload`, `collector`, `s3` |
 
-Миграции могут загрузить только `load_config(CockroachSettings, "cockroach")`. Свойство `url` возвращает объект SQLAlchemy для `cockroachdb+asyncpg`. Локальные настройки `root` и `defaultdb` рассчитаны на отдельный контейнер CockroachDB Analytics в режиме `--insecure`. Для развёртывания укажите БД и пользователя Analytics. Создание движка и клиентов брокера в Dishka ещё предстоит подключить.
+Миграции могут загрузить только `load_config(CockroachSettings, "cockroach")`. Свойство `url` возвращает объект SQLAlchemy для `cockroachdb+asyncpg`. Локальные настройки `root` и `defaultdb` рассчитаны на отдельный контейнер CockroachDB Analytics в режиме `--insecure`. Для развёртывания укажите БД и пользователя Analytics.
 
 Для Docker Compose скопируйте [.env.example](.env.example) в `.env` в корне репозитория. Это необязательно при стандартных портах. Команды just передают Compose существующие файлы `.dev.env` и `.env` в этом порядке. Значения из окружения оболочки имеют приоритет. При прямом запуске укажите `docker compose --env-file .env -f docker_compose/compose.yaml up -d --wait`.
 
@@ -102,6 +102,12 @@ url = "https://collector.example/media/"
 [Процессор загрузки](src/infra/adapters/media_files/processor.py) запрашивает файл по относительному пути `{capture_id}` с исходным `Content-Type`. При наличии `COLLECTOR_MEDIA_TOKEN` адаптер передаёт Bearer-токен. В секции `[media_upload]` задаются срок захвата задачи в секундах (`lease_seconds`), число попыток (`max_attempts`), начальная и максимальная задержки (`retry_seconds`, `max_retry_seconds`). Обработчик `MediaStaged` регистрирует задачу в `media_files`. Запуск фоновых процессов пока не подключён.
 
 ## CockroachDB
+
+[DatabaseProvider](src/bootstrap/ioc/providers/infra/database.py) создаёт движок и фабрику сессий один раз на контейнер приложения. Каждому HTTP-запросу или вызову обработчика очереди нужен отдельный контекст `async with app() as request`. В нём процессор, обработчик команды, EventStore, Inbox и Outbox используют одну `AsyncSession`.
+
+Границы транзакции задаёт вызывающий код через `TransactionalManager.transaction()`. При выходе из контекста запроса Dishka закрывает сессию, незавершённая транзакция откатывается. При закрытии приложения провайдер вызывает `engine.dispose()`. Для параллельной обработки открывайте отдельный контекст для каждой задачи.
+
+[Фабрику движка](src/infra/db/engine.py) и [фабрику сессий](src/infra/db/session.py) можно использовать без Dishka. В таком случае вызывающий код закрывает сессии и освобождает пул соединений.
 
 Для подключения через SQLAlchemy используйте диалект `cockroachdb+asyncpg`. Для существующих таблиц Inbox и Outbox перед обновлением примените [миграцию версии контракта](migrations/001_event_version.sql), затем [индексы активных очередей](migrations/002_active_queues.sql).
 

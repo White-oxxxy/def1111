@@ -3,12 +3,15 @@ from collections.abc import AsyncIterator, Iterator
 from uuid import uuid4
 
 import pytest
+from dishka import AsyncContainer
 from sqlalchemy import Table
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
+from src.bootstrap.ioc.container import create_container
 from src.infra.db.models.base import BaseModel
+from tests.ioc.database import engine_provider
 
 
 @pytest.fixture(scope="session")
@@ -44,11 +47,11 @@ def database_schema() -> str:
 
 
 @pytest.fixture
-async def session(
+async def database_engine(
     cockroach_url: str,
     database_tables: list[Table],
     database_schema: str,
-) -> AsyncIterator[AsyncSession]:
+) -> AsyncIterator[AsyncEngine]:
     schema = database_schema
     engine = create_async_engine(
         cockroach_url,
@@ -70,10 +73,26 @@ async def session(
                     checkfirst=False,
                 )
 
-            async with AsyncSession(engine) as db_session:
-                yield db_session
+            yield engine
         finally:
             async with engine.begin() as connection:
                 await connection.exec_driver_sql(f"DROP SCHEMA {schema} CASCADE")
     finally:
         await engine.dispose()
+
+
+@pytest.fixture
+async def session(database_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    async with AsyncSession(database_engine) as db_session:
+        yield db_session
+
+
+@pytest.fixture
+async def database_request(
+    database_engine: AsyncEngine,
+) -> AsyncIterator[AsyncContainer]:
+    async with (
+        create_container(engine_provider(database_engine)) as app,
+        app() as request,
+    ):
+        yield request

@@ -22,8 +22,11 @@ from src.application.command.message.observe_messages_bulk_deleted.handler impor
     ObserveMessagesBulkDeletedCommandHandler,
 )
 from src.application.ports.event_bus import EventBus
+from src.application.ports.transactional_manager import TransactionalManager
 from src.domain.event.message import MessageCreatedDomainEvent
+from src.infra.adapters.inbox_outbox.convertors.contracts import IntegrationEventTypeMap
 from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
+from src.infra.adapters.inbox_outbox.ports.inbox import Inbox
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
@@ -31,7 +34,6 @@ from src.infra.adapters.message_broker.integration_events.base import (
 from src.infra.db.models.event_store import DomainEventModel
 from src.infra.db.models.inbox import InboxMessageModel
 from src.infra.db.models.outbox import OutboxMessageModel
-from tests.fixtures.processors import Processors
 
 
 @dataclass(
@@ -52,11 +54,13 @@ class CollectorObservation(BaseIntegrationEvent):
 
 
 async def test_external_observation_becomes_local_event(
-    processors: Processors,
-    container: AsyncContainer,
+    database_request: AsyncContainer,
     session: AsyncSession,
 ) -> None:
-    processors.contracts.register_incoming(CollectorObservation)
+    manager = await database_request.get(TransactionalManager)
+    inbox = await database_request.get(Inbox)
+    contracts = await database_request.get(IntegrationEventTypeMap)
+    contracts.register_incoming(CollectorObservation)
     now = datetime.now(UTC)
     incoming = CollectorObservation(
         aggregate_id=str(uuid4()),
@@ -70,41 +74,40 @@ async def test_external_observation_becomes_local_event(
         sent_at=now,
     )
 
-    async with processors.manager.transaction():
-        await processors.inbox.add(incoming, subscription=InboxSubscription.COMMAND)
+    async with manager.transaction():
+        await inbox.add(incoming, subscription=InboxSubscription.COMMAND)
 
-    async with container(context={AsyncSession: session}) as request:
-        handler = await request.get(ObserveMessageCreatedCommandHandler)
+    handler = await database_request.get(ObserveMessageCreatedCommandHandler)
 
-        async def dispatch(event: BaseIntegrationEvent) -> None:
-            assert isinstance(event, CollectorObservation)
-            await handler.handle(
-                ObserveMessageCreatedCommand(
-                    observation_id=event.observation_id,
-                    source=event.source,
-                    guild_id=event.guild_id,
-                    channel_id=event.channel_id,
-                    message_id=event.message_id,
-                    observed_at=event.observed_at,
-                    sent_at=event.sent_at,
-                )
+    async def dispatch(event: BaseIntegrationEvent) -> None:
+        assert isinstance(event, CollectorObservation)
+        await handler.handle(
+            ObserveMessageCreatedCommand(
+                observation_id=event.observation_id,
+                source=event.source,
+                guild_id=event.guild_id,
+                channel_id=event.channel_id,
+                message_id=event.message_id,
+                observed_at=event.observed_at,
+                sent_at=event.sent_at,
             )
-
-        processor = InboxProcessor(
-            processors.inbox,
-            processors.manager,
-            dispatch,
-            subscription=InboxSubscription.COMMAND,
         )
-        assert await processor.process_next() == MessageStatus.PROCESSED
-        assert await processor.process_next() is None
 
-    inbox = (await session.scalars(select(InboxMessageModel))).one()
+    processor = InboxProcessor(
+        inbox,
+        manager,
+        dispatch,
+        subscription=InboxSubscription.COMMAND,
+    )
+    assert await processor.process_next() == MessageStatus.PROCESSED
+    assert await processor.process_next() is None
+
+    stored = (await session.scalars(select(InboxMessageModel))).one()
     event = (await session.scalars(select(DomainEventModel))).one()
     outbox = (await session.scalars(select(OutboxMessageModel))).one()
 
-    assert inbox.event_id == incoming.event_id
-    assert inbox.status == MessageStatus.PROCESSED
+    assert stored.event_id == incoming.event_id
+    assert stored.status == MessageStatus.PROCESSED
     assert event.observation_id == incoming.observation_id
     assert str(event.aggregate_id) != incoming.aggregate_id
     assert event.event_id not in {incoming.event_id, incoming.observation_id}
@@ -114,12 +117,15 @@ async def test_external_observation_becomes_local_event(
 
 
 async def test_bulk_delete_outbox_failure_leaves_inbox_pending(
-    processors: Processors,
-    scope: AsyncContainer,
+    database_request: AsyncContainer,
     session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    @dataclass(frozen=True, slots=True, kw_only=True)
+    @dataclass(
+        frozen=True,
+        slots=True,
+        kw_only=True,
+    )
     class BulkDeletion(BaseIntegrationEvent):
         source_context: str = "Collector"
         event_type: str = "messages.bulk_deleted"
@@ -129,7 +135,10 @@ async def test_bulk_delete_outbox_failure_leaves_inbox_pending(
         channel_id: str
         observed_at: datetime
 
-    processors.contracts.register_incoming(BulkDeletion)
+    manager = await database_request.get(TransactionalManager)
+    inbox = await database_request.get(Inbox)
+    contracts = await database_request.get(IntegrationEventTypeMap)
+    contracts.register_incoming(BulkDeletion)
     incoming = BulkDeletion(
         aggregate_id=str(uuid4()),
         aggregate_type="DiscordObservation",
@@ -139,11 +148,11 @@ async def test_bulk_delete_outbox_failure_leaves_inbox_pending(
         channel_id="2",
         observed_at=datetime.now(UTC),
     )
-    async with processors.manager.transaction():
-        await processors.inbox.add(incoming, subscription=InboxSubscription.COMMAND)
+    async with manager.transaction():
+        await inbox.add(incoming, subscription=InboxSubscription.COMMAND)
 
-    handler = await scope.get(ObserveMessagesBulkDeletedCommandHandler)
-    bus = await scope.get(EventBus)
+    handler = await database_request.get(ObserveMessagesBulkDeletedCommandHandler)
+    bus = await database_request.get(EventBus)
 
     async def dispatch(event: BaseIntegrationEvent) -> None:
         assert isinstance(event, BulkDeletion)
@@ -158,8 +167,8 @@ async def test_bulk_delete_outbox_failure_leaves_inbox_pending(
         )
 
     processor = InboxProcessor(
-        processors.inbox,
-        processors.manager,
+        inbox,
+        manager,
         dispatch,
         subscription=InboxSubscription.COMMAND,
     )
