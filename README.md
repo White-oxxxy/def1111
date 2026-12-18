@@ -2,6 +2,12 @@
 
 Проект для сбора и анализа активности на серверах Discord.
 
+## Доменная модель
+
+[BaseValueObject](src/domain/values/base.py) объединяет простые значения `SimpleValueObject[T]` и составные `CompositeValueObject`. Оба вида проверяют свои инварианты при создании. Общие проверки находятся в [валидаторах](src/domain/validators/). [Фабрики](src/domain/factories/) создают события сообщений и голоса. [Политики](src/domain/policies/) определяют свежесть текста и медиа и правила приёма наблюдений Stage. [Агрегаты](src/domain/aggregates/) применяют события и восстанавливают состояние из истории.
+
+Модульные проверки домена запускаются командой `uv run --locked pytest tests/unit/domain` из корня сервиса.
+
 ## Конфигурация
 
 Для запуска с хоста используйте [config/config.toml](config/config.toml), для Compose — [config/docker.toml](config/docker.toml). Чтобы переопределить настройки, скопируйте подходящий файл в `config/config.local.toml`. Загрузчик выбирает явный путь, затем `CONFIG_PATH`, затем `./config/config.toml`.
