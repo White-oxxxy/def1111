@@ -1,4 +1,4 @@
-from pathlib import Path
+from importlib.resources import files
 from uuid import uuid4
 
 import pytest
@@ -6,7 +6,11 @@ from sqlalchemy import Table, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-MIGRATION = Path("migrations/004_inbox_subscriptions.sql").read_text()
+MIGRATION = (
+    files("src.infra.db.migrations")
+    .joinpath("legacy/004_inbox_subscriptions.sql")
+    .read_text()
+)
 
 
 @pytest.fixture

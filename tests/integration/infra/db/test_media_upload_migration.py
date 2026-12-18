@@ -1,5 +1,5 @@
 from datetime import timedelta
-from pathlib import Path
+from importlib.resources import files
 from uuid import uuid4
 
 import pytest
@@ -59,21 +59,25 @@ async def test_existing_media_survives_migration(session: AsyncSession) -> None:
             },
         )
 
-    migration = Path("migrations/003_media_uploads.sql").read_text()
+    migration = (
+        files("src.infra.db.migrations")
+        .joinpath("legacy/003_media_uploads.sql")
+        .read_text()
+    )
     for statement in migration.split(";"):
         if statement.strip():
             async with session.begin():
                 await session.execute(text(statement))
 
-    files = SQLAlchemyMediaFileDataMapper(session)
+    mapper = SQLAlchemyMediaFileDataMapper(session)
     duration = timedelta(minutes=2)
     async with session.begin():
-        assert await files.claim(duration) is None
+        assert await mapper.claim(duration) is None
         assert await session.scalar(select(MediaFileModel.checksum)) == upload.checksum
-        assert await files.reserve(upload) == MediaReservation.CREATED
+        assert await mapper.reserve(upload) == MediaReservation.CREATED
 
     async with session.begin():
-        lease = await files.claim(duration)
+        lease = await mapper.claim(duration)
         assert lease is not None
         assert lease.upload == upload
         assert lease.attempts == 1

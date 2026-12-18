@@ -7,6 +7,7 @@ requires-python = "==3.15.1"
 dependencies = [
     "adaptix>=3.0.0b13",
     "aiobotocore>=3",
+    "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "confluent-kafka[protobuf,schemaregistry]>=2.16.2",
     "dishka>=1.10.1",

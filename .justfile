@@ -34,6 +34,21 @@ cockroach-down:
 sql: cockroach
     {{ services }} exec cockroach cockroach sql --insecure
 
+revision $message:
+    uv run --locked alembic revision --autogenerate -m "$message"
+
+migrate:
+    uv run --locked alembic upgrade head
+
+downgrade:
+    uv run --locked alembic downgrade -1
+
+history:
+    uv run --locked alembic history
+
+current:
+    uv run --locked alembic current
+
 s3:
     {{ services }} up -d --wait s3
 

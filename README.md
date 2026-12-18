@@ -109,15 +109,45 @@ url = "https://collector.example/media/"
 
 [Фабрику движка](src/infra/db/engine.py) и [фабрику сессий](src/infra/db/session.py) можно использовать без Dishka. В таком случае вызывающий код закрывает сессии и освобождает пул соединений.
 
-Для подключения через SQLAlchemy используйте диалект `cockroachdb+asyncpg`. Для существующих таблиц Inbox и Outbox перед обновлением примените [миграцию версии контракта](migrations/001_event_version.sql), затем [индексы активных очередей](migrations/002_active_queues.sql).
+### Миграции CockroachDB
 
-Для существующей таблицы `media_files` в Analytics примените [миграцию 003](migrations/003_media_uploads.sql). Старые записи попадут в очередь после получения соответствующего `MediaStaged` с идентификатором копии Collector.
+[Окружение Alembic](src/infra/db/migrations/env.py) использует только секцию `[cockroach]` из `CONFIG_PATH` (по умолчанию `config/config.toml`) и пароль из `COCKROACH_PASSWORD`. Запускайте миграции один раз от имени роли миграций перед запуском реплик. В образе Analytics из каталога `/app` доступна команда `alembic upgrade head`.
 
-Перед [миграцией 004](migrations/004_inbox_subscriptions.sql) приостановите запись в Inbox и обработку очереди. Выполняйте операторы по очереди отдельными транзакциями. Миграция сохраняет статусы, относит события активности Analytics к `projection`, остальные записи к `command` и заменяет уникальность `event_id` на `(subscription, event_id)`. После миграции запускайте только новую версию процессов.
+Для пустой базы запустите `just cockroach`, затем `just migrate`. [Ревизия 0001](src/infra/db/migrations/versions/0001_initial_analytics_schema.py) создаёт семь таблиц, типы статусов, ограничения и индексы. База должна существовать до запуска Alembic.
+
+| Команда | Действие |
+| --- | --- |
+| `just current` | Показать ревизию подключённой базы |
+| `just history` | Показать историю ревизий |
+| `just revision "add media index"` | Сравнить таблицы с моделями SQLAlchemy и создать файл в [versions](src/infra/db/migrations/versions/) |
+| `just migrate` | Применить ревизии до `head` |
+| `just downgrade` | Откатить одну ревизию. Откат `0001` удаляет все семь таблиц и их данные |
+| `uv run --locked alembic check` | Проверить, видит ли автогенерация изменения схемы |
+
+Проверяйте сгенерированные операции перед применением, особенно частичные индексы, CHECK и значения ENUM. [Диалект миграций](src/infra/db/migrations/dialect.py) читает внешние ключи по отдельным таблицам, уточняет типы по `crdb_sql_type` и учитывает стандартную сортировку NULL в CockroachDB.
+
+#### Переход с SQL-миграций
+
+Для существующей базы без истории Alembic сделайте резервную копию, остановите запись и обработку очередей. Примените только недостающие [SQL-миграции](src/infra/db/migrations/legacy/) по порядку, выполняя операторы в отдельных транзакциях.
+
+1. [001](src/infra/db/migrations/legacy/001_event_version.sql) задаёт версию контракта для Inbox и Outbox.
+2. [002](src/infra/db/migrations/legacy/002_active_queues.sql) добавляет индексы активных очередей.
+3. [003](src/infra/db/migrations/legacy/003_media_uploads.sql) расширяет `media_files`. Старые записи попадут в очередь после получения соответствующего `MediaStaged` с идентификатором копии Collector.
+4. [004](src/infra/db/migrations/legacy/004_inbox_subscriptions.sql) сохраняет статусы, относит события активности Analytics к `projection`, остальные записи к `command` и заменяет уникальность `event_id` на `(subscription, event_id)`.
+
+Сверьте все семь таблиц, типы, ограничения и индексы с ревизией `0001`. Только для совпадающей схемы выполните один раз следующие команды. `stamp` записывает номер ревизии без проверки и создания таблиц.
+
+```bash
+uv run --locked alembic stamp 0001
+just migrate
+uv run --locked alembic check
+```
+
+После проверки запустите новую версию процессов.
 
 ## Тесты
 
-Нужны Python 3.15.1 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Тесты CockroachDB работают в отдельных схемах.
+Нужны Python 3.15.1 и uv. Для интеграционных тестов Testcontainers запускает временные CockroachDB, Kafka, Schema Registry, Elasticsearch и Moto. Тесты CockroachDB работают в отдельных схемах. Тесты Alembic создают и удаляют временные базы, поэтому пользователю тестового кластера нужны соответствующие права.
 
 | Команда | Что запускает |
 | --- | --- |

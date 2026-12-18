@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import (
     CheckConstraint,
     Index,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -35,7 +36,7 @@ class MediaFileModel(BaseModel):
     __table_args__ = (
         CheckConstraint("size_bytes >= 0"),
         Index("ix_media_files_status", "status", "created_at"),
-        Index("uq_media_files_capture_id", "capture_id", unique=True),
+        UniqueConstraint("capture_id", name="uq_media_files_capture_id"),
         Index("ix_media_files_pending", "status", "next_attempt_at", "file_id"),
         Index("ix_media_files_processing", "status", "lease_until", "file_id"),
     )
