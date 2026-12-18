@@ -16,6 +16,7 @@ from src.domain.event.stage import (
     StageInstanceStartedDomainEvent,
     StageTopicChangedDomainEvent,
 )
+from src.domain.policies.stage import StageObservationPolicy
 from src.domain.values.channel import ChannelDiscordIdValue
 from src.domain.values.guild import GuildDiscordIdValue
 from src.domain.values.stage.base import (
@@ -63,36 +64,8 @@ class StageInstanceAggregate(ActivityAggregate):
     ) -> None:
         self._validate_event(event)
 
-        match event:
-            case StageInstanceDiscoveredDomainEvent():
-                if (
-                    self.discovered_at is not None
-                    or self.started_at is not None
-                    or self.ended_at is not None
-                ):
-                    return
-
-            case StageInstanceStartedDomainEvent():
-                if self.started_at is not None:
-                    return
-
-                if self.ended_at is not None and (
-                    event.occurred_at is None or event.occurred_at > self.ended_at
-                ):
-                    return
-
-            case StageTopicChangedDomainEvent():
-                if self.ended_at is not None or self.topic == event.topic:
-                    return
-
-            case StageInstanceEndedDomainEvent():
-                if self.ended_at is not None:
-                    return
-
-            case _:
-                raise UnsupportedStageInstanceEventException(event=event)
-
-        self._apply(event)
+        if StageObservationPolicy.accepts(self, event):
+            self._apply(event)
 
     def _validate_event(
         self,
