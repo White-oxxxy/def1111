@@ -57,16 +57,25 @@ async def test_exact_statistics_across_channels(
         message_discord_id="1",
         aggregate_version=1,
         author_discord_id="u1",
+        message_type=0,
+        author_is_bot=False,
         sent_at=start,
     )
     for item in (
         message,
         replace(message, message_discord_id="2", channel_discord_id="b", deleted=True),
-        replace(message, message_discord_id="3", author_discord_id="u2"),
+        replace(
+            message,
+            message_discord_id="3",
+            author_discord_id="u2",
+            message_type=7,
+            author_is_bot=True,
+        ),
         replace(
             message,
             message_discord_id="4",
-            author_discord_id="bot",
+            author_discord_id=None,
+            author_is_bot=None,
             webhook_discord_id="wh",
         ),
         replace(message, message_discord_id="5", sent_at=cutoff),

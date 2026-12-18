@@ -15,6 +15,7 @@ from src.application.ports.readers.media_gallery.projection_writer import (
 from src.application.ports.readers.message_feed.projection_writer import (
     MessageProjectionWriter,
 )
+from src.application.projection.activity import ActivityEventConvertor
 from src.application.projection.coordinator import (
     ProjectionCoordinator,
     ProjectionNotification,
@@ -23,7 +24,11 @@ from src.application.projection.exception import (
     IncompleteStreamException,
     InvalidProjectionNotificationException,
 )
+from src.application.projection.message.convertor import MessageReadModelConvertor
+from src.application.projection.message.gallery import MessageGalleryConvertor
 from src.application.projection.message.handler import MessageProjectionHandler
+from src.application.projection.message.policy import MessageVisibilityPolicy
+from src.application.projection.message.validator import MessageProjectionValidator
 from src.domain.event.message import (
     MessageCreatedDomainEvent,
     MessageDeletedDomainEvent,
@@ -93,6 +98,11 @@ def coordinator(
     activity: AsyncMock,
 ) -> ProjectionCoordinator:
     handler = MessageProjectionHandler(
+        _activity_convertor=ActivityEventConvertor(),
+        _message_convertor=MessageReadModelConvertor(),
+        _gallery_convertor=MessageGalleryConvertor(),
+        _visibility=MessageVisibilityPolicy(),
+        _message_validator=MessageProjectionValidator(),
         _messages=messages,
         _activity=activity,
         _gallery=AsyncMock(spec=MediaGalleryProjectionWriter),

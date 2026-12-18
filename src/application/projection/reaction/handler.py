@@ -19,6 +19,7 @@ from src.domain.event.reaction import ReactionDomainEvent
 class ReactionProjectionHandler(ProjectionHandler):
     event_type = ReactionDomainEvent
     _reactions: ReactionProjectionWriter
+    _reaction_convertor: ReactionEventConvertor
 
     @override
     async def _write(self, events: list[DomainEvent], *, last_version: int) -> None:
@@ -28,7 +29,7 @@ class ReactionProjectionHandler(ProjectionHandler):
 
         reactions = MessageReactionAggregate.rehydrate(events)
         await self._reactions.save_active(
-            ReactionEventConvertor.from_aggregate(reactions, latest),
+            self._reaction_convertor.from_aggregate(latest, reactions),
             version=latest.aggregate_version.value,
         )
 
@@ -38,6 +39,6 @@ class ReactionProjectionHandler(ProjectionHandler):
                 and event.aggregate_version.value > last_version
             ):
                 await self._reactions.save_history(
-                    ReactionEventConvertor.from_event(event),
+                    self._reaction_convertor.from_event(event),
                     version=event.aggregate_version.value,
                 )

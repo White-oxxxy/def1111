@@ -1,10 +1,14 @@
 from datetime import timedelta
 
+import pytest
+
 from src.application.ports.readers.voice_activity.read_model import (
     VoiceSession,
     VoiceStateSegment,
 )
 from src.application.projection.voice.convertor import VoiceIntervalConvertor
+from src.application.projection.voice.exception import VoiceProjectionException
+from src.application.projection.voice.intervals import VoiceIntervalBuilder
 from src.domain.event.voice import (
     VoiceChannelJoinedDomainEvent,
     VoiceChannelObservationInterruptedDomainEvent,
@@ -30,7 +34,8 @@ def test_flags_and_gap() -> None:
         event.aggregate_version = AggregateVersion(index + 1)
         event.observed_at = joined.observed_at + timedelta(minutes=index)
 
-    intervals = list(VoiceIntervalConvertor.from_events(events, last_version=-1))
+    builder = VoiceIntervalBuilder(_convertor=VoiceIntervalConvertor())
+    intervals = list(builder.from_events(events, last_version=-1))
     first, second = [item for item in intervals if isinstance(item, VoiceSession)]
     initial, changed, resumed = [
         item for item in intervals if isinstance(item, VoiceStateSegment)
@@ -41,7 +46,18 @@ def test_flags_and_gap() -> None:
     assert second.start_at == resumed.start_at == reconciled.observed_at
     assert first.end_at is not None and first.end_at < second.start_at
     assert second.end_at is resumed.end_at is None
-    assert list(VoiceIntervalConvertor.from_events(events, last_version=3)) == [
+    assert list(builder.from_events(events, last_version=3)) == [
         second,
         resumed,
     ]
+
+
+def test_interval_rejects_reversed_time_and_orphan_flags() -> None:
+    joined = make_event(VoiceChannelJoinedDomainEvent)
+    changed = make_event(VoiceFlagsChangedDomainEvent)
+    changed.observed_at = joined.observed_at - timedelta(seconds=1)
+    builder = VoiceIntervalBuilder(_convertor=VoiceIntervalConvertor())
+    with pytest.raises(VoiceProjectionException):
+        list(builder.from_events([joined, changed], last_version=-1))
+    with pytest.raises(VoiceProjectionException):
+        list(builder.from_events([changed], last_version=-1))

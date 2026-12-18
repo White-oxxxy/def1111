@@ -21,6 +21,7 @@ from src.domain.event.base import DomainEvent
 class ProjectionHandler(ABC):
     event_type: ClassVar[type[ActivityDomainEvent]]
     _activity: ActivityTimelineProjectionWriter
+    _activity_convertor: ActivityEventConvertor
 
     async def handle(
         self,
@@ -44,7 +45,7 @@ class ProjectionHandler(ABC):
                 and event.aggregate_version.value > last_version
             ):
                 await self._activity.save(
-                    ActivityEventConvertor.from_event(event),
+                    self._activity_convertor.from_event(event),
                     version=event.aggregate_version.value,
                 )
 

@@ -3,8 +3,13 @@ from datetime import timedelta
 import pytest
 
 from src.application.ports.media_storage.reference import MediaReference
+from src.application.ports.readers.message_feed.exception import (
+    InvalidMessageProjectionException,
+)
 from src.application.projection.message.convertor import MessageReadModelConvertor
 from src.application.projection.message.gallery import MessageGalleryConvertor
+from src.application.projection.message.policy import MessageVisibilityPolicy
+from src.application.projection.message.validator import MessageProjectionValidator
 from src.domain.aggregates.message.base import MessageAggregate
 from src.domain.event.message import (
     MessageCreatedDomainEvent,
@@ -22,7 +27,10 @@ def test_unknown_and_empty_media(media: tuple[()] | None) -> None:
     aggregate.observe(event)
 
     saved = MessageReadModelConvertor.from_aggregate(
-        aggregate, edited_at=event.edited_at
+        event,
+        aggregate,
+        content=MessageVisibilityPolicy.content(aggregate),
+        edited_at=event.edited_at,
     )
     assert saved.media == media
     assert saved.text == ""
@@ -36,7 +44,10 @@ def test_media_ownership_and_deleted_message() -> None:
     aggregate = MessageAggregate(id=event.aggregate_id)
     aggregate.observe(event)
     saved = MessageReadModelConvertor.from_aggregate(
-        aggregate, edited_at=event.edited_at
+        event,
+        aggregate,
+        content=MessageVisibilityPolicy.content(aggregate),
+        edited_at=event.edited_at,
     )
     gallery = MessageGalleryConvertor.from_message(saved)
     assert gallery.media
@@ -56,7 +67,20 @@ def test_media_ownership_and_deleted_message() -> None:
     deleted.occurred_at = event.observed_at + timedelta(seconds=1)
     aggregate.observe(deleted)
     saved = MessageReadModelConvertor.from_aggregate(
-        aggregate, edited_at=event.edited_at
+        deleted,
+        aggregate,
+        content=MessageVisibilityPolicy.content(aggregate),
+        edited_at=event.edited_at,
     )
     assert saved.deleted and saved.text is None and saved.media is None
     assert MessageGalleryConvertor.from_message(saved).media is None
+
+
+def test_mismatched_message_cannot_supply_projection_ids() -> None:
+    created = make_event(MessageCreatedDomainEvent)
+    aggregate = MessageAggregate(id=created.aggregate_id)
+    aggregate.observe(created)
+    other = make_event(MessageDeletedDomainEvent)
+    other.aggregate_id = MessageAggregate.new_stream_id()
+    with pytest.raises(InvalidMessageProjectionException):
+        MessageProjectionValidator.validate(aggregate, other)

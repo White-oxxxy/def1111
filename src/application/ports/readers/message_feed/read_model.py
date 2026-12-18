@@ -33,6 +33,8 @@ class MessageReadModel(BaseReadModel):
     sent_at: datetime | None
     author_discord_id: str | None = None
     webhook_discord_id: str | None = None
+    message_type: int | None = None
+    author_is_bot: bool | None = None
     edited_at: datetime | None = None
     deleted: bool = False
     text: str | None = field(default=None, repr=False)

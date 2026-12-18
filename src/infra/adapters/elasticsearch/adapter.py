@@ -107,20 +107,32 @@ class ElasticsearchAdapter:
         self,
         index: ElasticsearchIndex,
         mappings: Mapping[str, object],
+        *,
+        extend_mapping: bool = False,
     ) -> None:
         with _ElasticsearchOperation("create_index", index.name):
-            if await self._client.indices.exists(index=index.name):
-                return
+            if not await self._client.indices.exists(index=index.name):
+                try:
+                    await self._client.indices.create(
+                        index=index.name,
+                        mappings=mappings,
+                    )
+                    return
+                except BadRequestError as err:
+                    if err.error != "resource_already_exists_exception":
+                        raise
 
-            try:
-                await self._client.indices.create(
-                    index=index.name,
-                    mappings=mappings,
-                )
-
-            except BadRequestError as err:
-                if err.error != "resource_already_exists_exception":
-                    raise
+            properties = mappings.get("properties")
+            if extend_mapping and isinstance(properties, dict):
+                current = await self._client.indices.get_mapping(index=index.name)
+                fields = current[index.name]["mappings"].get("properties", {})
+                missing = {
+                    key: value for key, value in properties.items() if key not in fields
+                }
+                if missing:
+                    await self._client.indices.put_mapping(
+                        index=index.name, properties=missing
+                    )
 
     async def index(
         self,

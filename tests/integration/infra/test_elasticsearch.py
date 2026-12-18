@@ -43,6 +43,8 @@ async def test_message_feed(container: AsyncContainer, message_index: str) -> No
         message_discord_id="3",
         aggregate_version=0,
         sent_at=start,
+        message_type=7,
+        author_is_bot=False,
         text="hello",
         media=(MessageMedia(media_discord_id="8", kind="image", source="attachment"),),
     )
@@ -117,3 +119,25 @@ async def test_generic_index(container: AsyncContainer, message_index: str) -> N
     assert await adapter.delete(index, "b")
     assert not await adapter.delete(index, "b")
     assert await adapter.get(index, "b") is None
+
+
+async def test_existing_message_index_gains_observation_fields(
+    container: AsyncContainer, message_index: str
+) -> None:
+    client = await container.get(AsyncElasticsearch)
+    await client.indices.create(
+        index=message_index,
+        mappings={
+            "dynamic": "strict",
+            "properties": {"text": {"type": "text", "index": False}},
+        },
+    )
+    await client.index(index=message_index, id="old", document={"text": "old"})
+    await container.get(MessageProjectionWriter)
+    mapping = await client.indices.get_mapping(index=message_index)
+    fields = mapping[message_index]["mappings"]["properties"]
+    assert fields["message_type"]["type"] == "long"
+    assert fields["author_is_bot"]["type"] == "boolean"
+    assert (await client.get(index=message_index, id="old"))["_source"] == {
+        "text": "old"
+    }

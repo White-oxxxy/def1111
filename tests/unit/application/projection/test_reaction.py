@@ -33,7 +33,7 @@ def test_snapshot_and_participants() -> None:
     snapshot = make_event(reaction.ReactionStateSnapshotRecordedDomainEvent)
     aggregate = MessageReactionAggregate(id=snapshot.aggregate_id)
     aggregate.observe(snapshot)
-    active = ReactionEventConvertor.from_aggregate(aggregate, snapshot).reactions
+    active = ReactionEventConvertor.from_aggregate(snapshot, aggregate).reactions
     assert {row.emoji_value for row in active} == {"123", "👍"}
     assert not ActivityEventConvertor.from_event(snapshot).participants
 

@@ -37,6 +37,7 @@ class ElasticsearchMessageProjectionWriter(MessageProjectionWriter):
             try:
                 await self._adapter.create_index(
                     self._index,
+                    extend_mapping=True,
                     mappings={
                         "dynamic": "strict",
                         "properties": {
@@ -46,6 +47,8 @@ class ElasticsearchMessageProjectionWriter(MessageProjectionWriter):
                             "author_discord_id": {"type": "keyword"},
                             "webhook_discord_id": {"type": "keyword"},
                             "aggregate_version": {"type": "long"},
+                            "message_type": {"type": "long"},
+                            "author_is_bot": {"type": "boolean"},
                             "sent_at": {"type": "date_nanos"},
                             "edited_at": {"type": "date_nanos"},
                             "deleted": {"type": "boolean"},
