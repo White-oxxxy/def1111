@@ -5,7 +5,7 @@ from alembic import context
 from sqlalchemy.dialects.postgresql import JSONB
 
 from src.infra.config_loader import load_config
-from src.infra.db.engine import create_database_url, create_engine
+from src.infra.db.factory import CockroachEngineFactory
 from src.infra.db.migrations.dialect import migration_url
 from src.infra.db.models.base import BaseModel
 from src.infra.db.settings import CockroachSettings
@@ -33,7 +33,8 @@ def run_migrations(connection: sa.Connection) -> None:
 
 async def run_online() -> None:
     settings = load_config(CockroachSettings, "cockroach")
-    engine = create_engine(settings, url=migration_url(create_database_url(settings)))
+    factory = CockroachEngineFactory(_settings=settings)
+    engine = factory.create(url=migration_url(factory.create_url()))
     try:
         async with engine.connect() as connection:
             await connection.run_sync(run_migrations)

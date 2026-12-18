@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 from faststream.security import SASLPlaintext
 
-from src.infra.adapters.message_broker import clients
+from src.infra.adapters.message_broker import factory
 from src.infra.adapters.message_broker.settings import (
     KafkaSettings,
     SchemaRegistrySettings,
@@ -19,8 +19,8 @@ def test_kafka_sasl_settings() -> None:
         acks=-1,
     )
 
-    with patch.object(clients, "KafkaBroker") as broker:
-        clients.create_kafka_broker(settings)
+    with patch.object(factory, "KafkaBroker") as broker:
+        factory.KafkaBrokerFactory(_settings=settings).create()
 
     options = broker.call_args.kwargs
     assert options["bootstrap_servers"] == settings.bootstrap_servers
@@ -40,8 +40,8 @@ def test_registry_basic_auth() -> None:
         url="https://registry", basic_auth_user_info="analytics:test-password"
     )
 
-    with patch.object(clients, "AsyncSchemaRegistryClient") as registry:
-        clients.create_schema_registry_client(settings)
+    with patch.object(factory, "AsyncSchemaRegistryClient") as registry:
+        factory.SchemaRegistryClientFactory(_settings=settings).create()
 
     registry.assert_called_once_with(
         {"url": settings.url, "basic.auth.user.info": "analytics:test-password"}

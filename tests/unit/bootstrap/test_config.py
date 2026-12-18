@@ -20,7 +20,7 @@ from src.infra.adapters.message_broker.settings import (
 )
 from src.infra.adapters.s3.exception import S3ConfigurationException
 from src.infra.config_loader import ConfigError, load_config
-from src.infra.db.engine import create_database_url
+from src.infra.db.factory import CockroachEngineFactory
 from src.infra.db.settings import CockroachSettings
 
 
@@ -50,7 +50,7 @@ def clear_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_connection_addresses(path: str, host: str, broker: str, registry: str) -> None:
     config = load_process_config("outbox", path)
     assert config.cockroach is not None
-    url = create_database_url(config.cockroach)
+    url = CockroachEngineFactory(_settings=config.cockroach).create_url()
     assert url.host == host
     assert url.port == 26257
     assert url.drivername == "cockroachdb+asyncpg"
@@ -88,7 +88,7 @@ url = "https://registry"
         kafka = await container.get(KafkaSettings)
         registry = await container.get(SchemaRegistrySettings)
         assert db is config.cockroach
-        url = create_database_url(db)
+        url = CockroachEngineFactory(_settings=db).create_url()
         assert url.database == "analytics"
         assert url.password == "private@:/db"
         assert kafka is config.kafka
@@ -170,7 +170,7 @@ def test_database_only_for_migrations(
     )
     monkeypatch.setenv("KAFKA_SASL_PASSWORD", "private")
     db = load_config(CockroachSettings, "cockroach", config_path)
-    assert create_database_url(db).username == "app"
+    assert CockroachEngineFactory(_settings=db).create_url().username == "app"
     with pytest.raises(ConfigError, match="KAFKA_SASL_USERNAME"):
         load_config(KafkaSettings, "kafka", config_path)
 

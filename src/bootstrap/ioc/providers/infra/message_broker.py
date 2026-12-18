@@ -5,29 +5,29 @@ from dishka import Provider, Scope, provide
 from faststream.confluent import KafkaBroker
 
 from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
-from src.infra.adapters.message_broker.clients import (
-    create_kafka_broker,
-    create_schema_registry_client,
+from src.infra.adapters.message_broker.factory import (
+    KafkaBrokerFactory,
+    SchemaRegistryClientFactory,
 )
 from src.infra.adapters.message_broker.port import MessageBroker
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
-from src.infra.adapters.message_broker.settings import (
-    KafkaSettings,
-    SchemaRegistrySettings,
-)
+from src.infra.adapters.message_broker.settings import SchemaRegistrySettings
 
 
 class MessageBrokerProvider(Provider):
+    kafka_factory = provide(KafkaBrokerFactory, scope=Scope.APP)
+    registry_factory = provide(SchemaRegistryClientFactory, scope=Scope.APP)
+
     @provide(scope=Scope.APP)
-    async def kafka(self, settings: KafkaSettings) -> AsyncIterator[KafkaBroker]:
-        async with create_kafka_broker(settings) as broker:
+    async def kafka(self, factory: KafkaBrokerFactory) -> AsyncIterator[KafkaBroker]:
+        async with factory.create() as broker:
             yield broker
 
     @provide(scope=Scope.APP)
     async def schema_registry(
-        self, settings: SchemaRegistrySettings
+        self, factory: SchemaRegistryClientFactory
     ) -> AsyncIterator[AsyncSchemaRegistryClient]:
-        async with create_schema_registry_client(settings) as client:
+        async with factory.create() as client:
             yield client
 
     @provide(scope=Scope.APP)

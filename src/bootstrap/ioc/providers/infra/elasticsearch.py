@@ -5,38 +5,21 @@ from dishka import Provider, Scope, provide
 from elasticsearch import AsyncElasticsearch
 
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
-from src.infra.adapters.elasticsearch.exception import (
-    ElasticsearchConfigurationException,
-)
-from src.infra.adapters.elasticsearch.settings import ElasticsearchSettings
+from src.infra.adapters.elasticsearch.factory import ElasticsearchClientFactory
 from src.infra.adapters.log.constants import LogType
 
 logger = logging.getLogger(__name__)
 
 
 class ElasticsearchProvider(Provider):
+    factory = provide(ElasticsearchClientFactory, scope=Scope.APP)
+
     @provide(scope=Scope.APP)
     async def client(
         self,
-        settings: ElasticsearchSettings,
+        factory: ElasticsearchClientFactory,
     ) -> AsyncIterator[AsyncElasticsearch]:
-        try:
-            client = AsyncElasticsearch(
-                settings.url,
-                api_key=settings.api_key,
-            )
-
-        except ValueError as err:
-            logger.error(
-                msg="Elasticsearch provider: failed to create client",
-                extra={
-                    "error": type(err).__name__,
-                    "log_type": LogType.DEV,
-                },
-            )
-
-            raise ElasticsearchConfigurationException() from err
-
+        client = factory.create()
         extra = {
             "client_id": id(client),
             "log_type": LogType.DEV,
