@@ -20,11 +20,11 @@ services:
       - default
       - messaging
     environment:
-      TEST_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      TEST_SCHEMA_REGISTRY_URL: http://schema_registry:8081
-      TEST_COCKROACH_URL: cockroachdb+asyncpg://root@cockroach:26257/defaultdb
-      TEST_ELASTICSEARCH_URL: http://elasticsearch:9200
-      TEST_S3_ENDPOINT_URL: http://s3:5000
+      TEST_KAFKA_BOOTSTRAP_SERVERS: "${TEST_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}"
+      TEST_SCHEMA_REGISTRY_URL: "${TEST_SCHEMA_REGISTRY_URL:-http://schema_registry:8081}"
+      TEST_COCKROACH_URL: "${TEST_COCKROACH_URL:-cockroachdb+asyncpg://root@cockroach:26257/defaultdb}"
+      TEST_ELASTICSEARCH_URL: "${TEST_ELASTICSEARCH_URL:-http://elasticsearch:9200}"
+      TEST_S3_ENDPOINT_URL: "${TEST_S3_ENDPOINT_URL:-http://s3:5000}"
     volumes:
       - ../tests:/app/tests:ro
       - ../migrations:/app/migrations:ro

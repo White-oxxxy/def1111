@@ -1,0 +1,14 @@
+services:
+  app:
+    networks:
+      - default
+      - messaging
+    environment:
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-}
+      SCHEMA_REGISTRY_BASIC_AUTH_USER_INFO: ${SCHEMA_REGISTRY_BASIC_AUTH_USER_INFO:-}
+
+networks:
+  messaging:
+    name: ${DISCORD_NETWORK:-discord-shared}
+    external: true

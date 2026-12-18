@@ -2,6 +2,27 @@
 
 Проект для сбора и анализа активности на серверах Discord.
 
+## Конфигурация
+
+Для запуска с хоста используйте [config/config.toml](config/config.toml), для Compose — [config/docker.toml](config/docker.toml). Чтобы переопределить настройки, скопируйте подходящий файл в `config/config.local.toml`. Загрузчик выбирает явный путь, затем `CONFIG_PATH`, затем `./config/config.toml`.
+
+При вызове `create_container(process="outbox")` [конфигурация процесса](src/bootstrap/config.py) проверяется до создания контейнера. [Провайдер Dishka](src/bootstrap/ioc/providers/config.py) передаёт экземпляры настроек адаптерам. Для независимой проверки TOML можно вызвать `load_process_config("outbox", path)`. Вызов `create_container()` без процесса сохраняет ленивую загрузку полного конфига для тестов компонентов.
+
+| Процесс | Обязательные секции помимо `logging` и `cockroach` |
+| --- | --- |
+| `api` | `elasticsearch`, `s3` для запросов и ссылок на файлы |
+| `consumer` | `kafka`, `schema_registry` для приёма в Inbox |
+| `commands` | Достаточно локального Inbox |
+| `projections` | `elasticsearch` |
+| `outbox` | `kafka`, `schema_registry` для публикации |
+| `media` | `media_upload`, `collector`, `s3` |
+
+Миграции могут загрузить только `load_config(CockroachSettings, "cockroach")`. Свойство `url` возвращает объект SQLAlchemy для `cockroachdb+asyncpg`. Локальные настройки `root` и `defaultdb` рассчитаны на отдельный контейнер CockroachDB Analytics в режиме `--insecure`. Для развёртывания укажите БД и пользователя Analytics. Создание движка и клиентов брокера в Dishka ещё предстоит подключить.
+
+Для Docker Compose скопируйте [.env.example](.env.example) в `.env` в корне репозитория. Это необязательно при стандартных портах. Команды just передают Compose существующие файлы `.dev.env` и `.env` в этом порядке. Значения из окружения оболочки имеют приоритет. При прямом запуске укажите `docker compose --env-file .env -f docker_compose/compose.yaml up -d --wait`.
+
+В `.env` задаются параметры контейнеров и секреты. На хосте передайте секреты через окружение процесса. Пароль БД задаётся в `COCKROACH_PASSWORD`. Для Kafka передавайте вместе `KAFKA_SASL_USERNAME` и `KAFKA_SASL_PASSWORD`, для реестра — `SCHEMA_REGISTRY_BASIC_AUTH_USER_INFO` в формате `пользователь:пароль`. Локальные контейнеры работают без этих значений. В TOML не записывайте секреты, включая учётные данные в URL. Файлы `.env`, `.dev.env` и `config/*.local.toml` исключены из Git и контекста сборки.
+
 ## Локальная инфраструктура
 
 Нужны Docker Compose с поддержкой `include` и [just](https://github.com/casey/just). Команда `just` показывает список команд. [Compose Analytics](docker_compose/compose.yaml) управляет хранилищами сервиса.
@@ -12,15 +33,23 @@
 | Elasticsearch | `just elastic` | `just elastic-down` | `http://127.0.0.1:9200` | `http://elasticsearch:9200` |
 | S3 (Moto) | `just s3` | `just s3-down` | `http://127.0.0.1:5000` | `http://s3:5000` |
 
-Команды `just up`, `just ps`, `just logs` и `just down` работают только с Analytics. Kafka, Schema Registry и Vector находятся в [discord-infrastructure](https://github.com/White-oxxxy/discord-infrastructure). В этом репозитории выполните `just up` для запуска Kafka и реестра. С хоста они доступны по адресам `127.0.0.1:9092` и `http://127.0.0.1:8081`.
+Команды `just up`, `just ps`, `just logs` и `just down` работают только с Analytics. Для запуска Kafka и Schema Registry выполните `just up` в [discord-infrastructure](https://github.com/White-oxxxy/discord-infrastructure). Vector запускается отдельно командой `just vector-up`. Kafka и реестр доступны с хоста по адресам `127.0.0.1:9092` и `http://127.0.0.1:8081`, в общей сети — `kafka:29092` и `http://schema_registry:8081`.
+
+В `kafka.bootstrap_servers` укажите массив адресов `host:port`. Локальные конфиги включают автоматическую регистрацию схем через `schema_registry.auto_register`. При предварительной публикации схем задайте `false`. Для подключения контейнера приложения к уже созданной сети инфраструктуры добавьте [messaging.yaml](docker_compose/messaging.yaml) вторым файлом Compose. Только в этом варианте приложение получает переменные аутентификации Kafka и реестра.
+
+```sh
+docker compose -f docker_compose/app.yaml -f docker_compose/messaging.yaml config -q
+```
 
 Для `just test-docker` и `just run-logs` клонируйте инфраструктуру рядом с Analytics или укажите её каталог в `DISCORD_INFRASTRUCTURE`. Тестовый контейнер подключается к общей сети `discord-shared`. При переименовании сети задайте одинаковый `DISCORD_NETWORK` в обоих проектах.
 
 Команда `just sql` открывает SQL-консоль CockroachDB. [Веб-интерфейс](http://127.0.0.1:8080) доступен на порту 8080. Локальные CockroachDB и Moto хранят данные в памяти до остановки.
 
-## FastAPI
+## Запуск приложения
 
-`just run` запускает Uvicorn с фабрикой `bootstrap.app:create_app`. Фабрика и зависимости FastAPI и Uvicorn пока не добавлены. Команды `just app` и `just app-down` зарезервированы для отдельного [app.yaml](docker_compose/app.yaml).
+`just run` запускает Uvicorn с фабрикой `bootstrap.app:create_app`. Фабрика и зависимости FastAPI и Uvicorn пока не добавлены.
+
+`just app` собирает и запускает текущую точку входа [в контейнере](docker_compose/app.yaml). Она пишет одну запись и завершается. Команда `just app-down` останавливает только приложение. Файл TOML монтируется для чтения. Для своей копии задайте `ANALYTICS_CONFIG_FILE=../config/config.local.toml` в `.env`. Путь отсчитывается от `docker_compose/`. При подключении к локальным хранилищам из контейнера используйте адреса из столбца «В сети Analytics».
 
 ## Отправка логов в Kafka
 
@@ -28,15 +57,15 @@
 
 | Команда | Результат |
 | --- | --- |
-| `LOG_FORMAT=console uv run --locked discord-analytics` | Читаемый вывод в терминале |
+| `CONFIG_PATH=config/config.local.toml uv run --locked discord-analytics` | Запуск с локальными настройками |
 | `uv run --locked discord-analytics` | JSON в stdout по умолчанию |
 | `just run-logs` | Отправка тестовой записи через Vector в Kafka |
 
-Формат выбирается через `LOG_FORMAT=json` или `LOG_FORMAT=console`. Для отладки укажите `LOG_LEVEL=DEBUG` вместо `INFO`. Команда `just run-logs` использует JSON. Для приёма логов по протоколу Fluent выполните `just vector-up` в репозитории инфраструктуры. Там же задаются `KAFKA_LOG_TOPIC` и `VECTOR_PORT`.
+В секции `[logging]` укажите `format = "console"` для терминала или `format = "json"` для Vector. Для отладки задайте `level = "DEBUG"`. Команда `just run-logs` использует штатный `config/config.toml` с JSON. Для приёма логов по протоколу Fluent выполните `just vector-up` в репозитории инфраструктуры. Там же задаются `KAFKA_LOG_TOPIC` и `VECTOR_PORT`.
 
 ## Elasticsearch
 
-Подключение задают `ELASTICSEARCH_URL` (по умолчанию `http://127.0.0.1:9200`) и необязательный `ELASTICSEARCH_API_KEY`. Для ленты используется `ELASTICSEARCH_MESSAGE_INDEX` (`analytics-messages-v1`), для остальных проекций — `ELASTICSEARCH_ANALYTICS_PREFIX` (`analytics`). Локальный контейнер работает без авторизации.
+В секции `[elasticsearch]` задаются адрес `url`, индекс ленты `message_index` и префикс остальных проекций `analytics_prefix`. Ключ `ELASTICSEARCH_API_KEY` передаётся через окружение. Локальный контейнер работает без авторизации.
 
 Ридеры доступны в `Scope.REQUEST` Dishka. При создании [AnalyticsProjectionHandler](src/infra/projections/handler.py) в `Scope.REQUEST` с сессией Inbox провайдеры записи создают недостающие индексы. Данные попадают в поиск после refresh. Для [статистики](src/application/ports/readers/statistics/reader.py) нужны поддержка Point in Time и скрипты Painless. В запросах с голосовыми метриками укажите подтверждённое время `data_as_of`.
 
@@ -56,11 +85,21 @@
 
 ## Хранение медиа
 
-Для работы с медиа укажите имя существующего бакета в `S3_BUCKET` и регион в `AWS_DEFAULT_REGION`. Для S3-совместимого сервиса можно задать `S3_ENDPOINT_URL`. Клиент использует стандартные источники учётных данных AWS, включая профиль, роль или переменные `AWS_ACCESS_KEY_ID` и `AWS_SECRET_ACCESS_KEY`.
+Проверьте секцию `[s3]` в локальном TOML и добавьте `[collector]` с адресом файлов Collector. Пример для запуска Analytics с хоста использует Moto и условный адрес Collector. Бакет нужно создать отдельно.
 
-Для [процессора загрузки](src/infra/adapters/media_files/processor.py) задайте `COLLECTOR_MEDIA_URL` с базовым путём к файлам Collector. Адаптер выполняет `GET {COLLECTOR_MEDIA_URL}/{capture_id}` и ожидает байты файла с исходным `Content-Type`. При наличии `COLLECTOR_MEDIA_TOKEN` он передаёт Bearer-токен. Хранилище должно поддерживать условное создание объекта с `If-None-Match: *`.
+```toml
+[s3]
+bucket = "media"
+region = "us-east-1"
+endpoint_url = "http://127.0.0.1:5000"
 
-По умолчанию процессор захватывает задачу на 120 секунд (`MEDIA_UPLOAD_LEASE_SECONDS`) и делает до 6 попыток (`MEDIA_UPLOAD_MAX_ATTEMPTS`). Начальная и максимальная задержки задаются в секундах через `MEDIA_UPLOAD_RETRY_SECONDS` и `MEDIA_UPLOAD_MAX_RETRY_SECONDS`. Обработчик `MediaStaged` регистрирует задачу в `media_files`. Запуск фоновых процессов пока не подключён.
+[collector]
+url = "https://collector.example/media/"
+```
+
+Клиент S3 использует стандартные источники учётных данных AWS, включая профиль, роль или переменные `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` и `AWS_SESSION_TOKEN`. Хранилище должно поддерживать условное создание объекта с `If-None-Match: *`.
+
+[Процессор загрузки](src/infra/adapters/media_files/processor.py) запрашивает файл по относительному пути `{capture_id}` с исходным `Content-Type`. При наличии `COLLECTOR_MEDIA_TOKEN` адаптер передаёт Bearer-токен. В секции `[media_upload]` задаются срок захвата задачи в секундах (`lease_seconds`), число попыток (`max_attempts`), начальная и максимальная задержки (`retry_seconds`, `max_retry_seconds`). Обработчик `MediaStaged` регистрирует задачу в `media_files`. Запуск фоновых процессов пока не подключён.
 
 ## CockroachDB
 

@@ -1,6 +1,6 @@
-set dotenv-load
-
-compose := if path_exists(".dev.env") == "true" { "docker compose --env-file .dev.env" } else { "docker compose" }
+local_env := if path_exists(".env") == "true" { " --env-file .env" } else { "" }
+dev_env := if path_exists(".dev.env") == "true" { " --env-file .dev.env" } else { "" }
+compose := "docker compose" + dev_env + local_env
 services := compose + " -f docker_compose/compose.yaml"
 
 infrastructure := env("DISCORD_INFRASTRUCTURE", "../discord-infrastructure")
@@ -23,7 +23,7 @@ logs $service="":
     {{ services }} logs --tail=100 -f ${service:+"$service"}
 
 run-logs:
-    bash -o pipefail -c 'LOG_FORMAT=json uv run --locked discord-analytics | just --justfile "$1/.justfile" vector' _ "{{ infrastructure }}"
+    bash -o pipefail -c 'CONFIG_PATH=config/config.toml uv run --locked discord-analytics | just --justfile "$1/.justfile" vector' _ "{{ infrastructure }}"
 
 cockroach:
     {{ services }} up -d --wait cockroach
@@ -81,14 +81,11 @@ update-contracts:
 integration:
     uv run --locked pytest tests/integration
 
-_check-app:
-    @test -s docker_compose/app.yaml || { echo "Для FastAPI пока не настроен docker_compose/app.yaml" >&2; exit 1; }
+app:
+    {{ compose }} -f docker_compose/app.yaml up -d --build app
 
-app: _check-app
-    {{ compose }} -f docker_compose/app.yaml up -d --build
-
-app-down: _check-app
-    {{ compose }} -f docker_compose/app.yaml down
+app-down:
+    {{ compose }} -f docker_compose/app.yaml stop app
 
 run:
     uv run uvicorn bootstrap.app:create_app --factory --app-dir src --reload
