@@ -4,9 +4,6 @@ from typing import override
 
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.aggregates.message.exception import (
-    DifferentMessagesChannelIdException,
-    DifferentMessagesEventsException,
-    DifferentMessagesGuildIdException,
     EventTypeIsntBelongToMessageException,
     UnsupportedMessageEventException,
 )
@@ -19,14 +16,14 @@ from src.domain.event.message import (
     MessageEditedDomainEvent,
     MessageOriginRecordedDomainEvent,
 )
+from src.domain.policies.message import MessageContentUpdatePolicy
+from src.domain.validators.message import MessageObservationValidator
 from src.domain.values.channel import ChannelDiscordIdValue
 from src.domain.values.guild import GuildDiscordIdValue
 from src.domain.values.message.base import (
     MessageContentValue,
     MessageDiscordIdValue,
-    MessageTextValue,
 )
-from src.domain.values.message.media import MessageMediaValue
 from src.domain.values.user import UserDiscordIdValue
 from src.domain.values.webhook import WebhookDiscordIdValue
 
@@ -52,7 +49,7 @@ class MessageAggregate(ActivityAggregate):
     sent_at: datetime | None = None
 
     def observe(self, event: MessageDomainEvent) -> None:
-        self._validate_event(event)
+        MessageObservationValidator.validate(self, event)
 
         if (
             isinstance(event, MessageOriginRecordedDomainEvent)
@@ -66,7 +63,8 @@ class MessageAggregate(ActivityAggregate):
             fills_webhook = (
                 self.webhook_discord_id is None and event.webhook_discord_id is not None
             )
-            updates_content = self._should_update_content(
+            updates_content = MessageContentUpdatePolicy.select(
+                self,
                 event.content,
                 content_at,
             )
@@ -79,7 +77,7 @@ class MessageAggregate(ActivityAggregate):
                 or fills_webhook
                 or fills_type
                 or fills_bot
-                or updates_content
+                or updates_content is not None
             ):
                 return
 
@@ -88,98 +86,37 @@ class MessageAggregate(ActivityAggregate):
 
         self._apply(event)
 
-    def _should_update_content(
-        self,
-        content: MessageContentValue | None,
-        content_at: datetime,
-    ) -> bool:
-        return (
-            self.deleted_at is None
-            and content is not None
-            and (
-                self._should_update_text(content, content_at)
-                or self._should_update_media(content, content_at)
-            )
-        )
-
-    def _should_update_text(
-        self,
-        content: MessageContentValue,
-        content_at: datetime,
-    ) -> bool:
-        return content.text is not None and (
-            self.text_updated_at is None or content_at > self.text_updated_at
-        )
-
-    def _should_update_media(
-        self,
-        content: MessageContentValue,
-        content_at: datetime,
-    ) -> bool:
-        return content.media is not None and (
-            self.media_updated_at is None or content_at > self.media_updated_at
-        )
-
     def _update_content(
         self,
         content: MessageContentValue | None,
         content_at: datetime,
     ) -> None:
-        if content is None or self.deleted_at is not None:
+        if content is None:
+            return
+        update = MessageContentUpdatePolicy.select(self, content, content_at)
+        if update is None:
             return
 
-        update_text: bool = self._should_update_text(content, content_at)
-        update_media: bool = self._should_update_media(content, content_at)
+        current = self.content
+        text = current.text if current is not None else None
+        media = current.media if current is not None else None
 
-        if not (update_text or update_media):
-            return
-
-        current: MessageContentValue | None = self.content
-        text: MessageTextValue | None = current.text if current is not None else None
-        media: tuple[MessageMediaValue, ...] | None = (
-            current.media if current is not None else None
-        )
-
-        if update_text:
+        if update.text:
             text = content.text
             self.text_updated_at = content_at
 
-        if update_media:
+        if update.media:
             media = content.media
             self.media_updated_at = content_at
 
         self.content = MessageContentValue(text=text, media=media)
-
-    def _validate_event(
-        self,
-        event: MessageDomainEvent,
-    ) -> None:
-        self._check_stream(event)
-
-        if (
-            self.guild_discord_id is not None
-            and self.guild_discord_id != event.guild_discord_id
-        ):
-            raise DifferentMessagesGuildIdException()
-
-        if (
-            self.channel_discord_id is not None
-            and self.channel_discord_id != event.channel_discord_id
-        ):
-            raise DifferentMessagesChannelIdException()
-
-        if (
-            self.message_discord_id is not None
-            and self.message_discord_id != event.message_discord_id
-        ):
-            raise DifferentMessagesEventsException()
 
     @override
     def _when(self, event: DomainEvent) -> None:
         if not isinstance(event, MessageDomainEvent):
             raise EventTypeIsntBelongToMessageException()
 
-        self._validate_event(event)
+        MessageObservationValidator.validate(self, event)
 
         match event:
             case MessageCreatedDomainEvent() | MessageDiscoveredInHistoryDomainEvent():
