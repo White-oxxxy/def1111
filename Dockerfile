@@ -13,5 +13,6 @@ FROM python:3.15.1-slim
 WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY --from=build /app/.venv /app/.venv
+COPY config/config.toml config/docker.toml ./config/
 USER 10001:10001
 CMD ["discord-analytics"]

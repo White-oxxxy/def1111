@@ -1,12 +1,7 @@
 import logging
-import os
 from collections.abc import AsyncIterator
 
-from dishka import (
-    Provider,
-    Scope,
-    provide,
-)
+from dishka import Provider, Scope, provide
 from elasticsearch import AsyncElasticsearch
 
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
@@ -20,25 +15,6 @@ logger = logging.getLogger(__name__)
 
 
 class ElasticsearchProvider(Provider):
-    @provide(scope=Scope.APP)
-    def settings(self) -> ElasticsearchSettings:
-        try:
-            return ElasticsearchSettings(
-                url=os.getenv("ELASTICSEARCH_URL", "http://127.0.0.1:9200"),
-                api_key=os.getenv("ELASTICSEARCH_API_KEY") or None,
-            )
-
-        except ElasticsearchConfigurationException as err:
-            logger.error(
-                msg="Elasticsearch provider: invalid settings",
-                extra={
-                    "error": type(err).__name__,
-                    "log_type": LogType.DEV,
-                },
-            )
-
-            raise
-
     @provide(scope=Scope.APP)
     async def client(
         self,

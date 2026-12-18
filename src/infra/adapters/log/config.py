@@ -1,5 +1,4 @@
 import logging
-import os
 from dataclasses import dataclass
 
 from src.infra.adapters.log.exception import LoggingConfigurationException
@@ -20,10 +19,3 @@ class LoggingConfig:
 
         if self.format not in ("json", "console"):
             raise LoggingConfigurationException()
-
-    @classmethod
-    def from_env(cls) -> LoggingConfig:
-        return cls(
-            level=os.getenv("LOG_LEVEL", "INFO").strip().upper(),
-            format=os.getenv("LOG_FORMAT", "json").strip().lower(),
-        )

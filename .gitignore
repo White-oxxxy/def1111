@@ -18,6 +18,8 @@ env/
 .dev.env
 .env
 .env.*
+!.env.example
+/config/*.local.toml
 
 # IDE/system
 .idea/

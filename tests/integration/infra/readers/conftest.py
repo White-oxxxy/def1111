@@ -6,7 +6,7 @@ from elasticsearch import AsyncElasticsearch
 
 from src.application.projection.base import ProjectionHandler
 from src.domain.event_store.base import AggregateType
-from src.infra.projections.indices import AnalyticsIndex
+from src.infra.projections.indices import AnalyticsIndex, AnalyticsIndices
 
 
 @pytest.fixture
@@ -14,6 +14,7 @@ async def readers(
     analytics_prefix: str,
     container: AsyncContainer,
 ) -> AsyncIterator[AsyncContainer]:
+    assert (await container.get(AnalyticsIndices)).prefix == analytics_prefix
     async with container() as request:
         await request.get(dict[AggregateType, ProjectionHandler])
         yield request

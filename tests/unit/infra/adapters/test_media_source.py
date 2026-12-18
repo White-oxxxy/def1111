@@ -1,3 +1,4 @@
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -33,7 +34,7 @@ async def test_invalid_source_response(
     error: type[MediaSourceException],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    def respond(request: Request) -> Response:
+    def respond(_request: Request) -> Response:
         return Response(status, content=data, headers={"Content-Type": "image/gif"})
 
     async with AsyncClient(
@@ -47,13 +48,21 @@ async def test_invalid_source_response(
     assert "private" not in caplog.text
 
 
-@pytest.mark.parametrize("endpoint", ["", "/media", "https://collector/media?key=1"])
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "",
+        "/media",
+        "https://collector/media?key=1",
+        "https://user:password@collector/media",
+    ],
+)
 async def test_invalid_collector_endpoint(
     endpoint: str,
     container: AsyncContainer,
-    monkeypatch: pytest.MonkeyPatch,
+    config_path: Path,
 ) -> None:
-    monkeypatch.setenv("COLLECTOR_MEDIA_URL", endpoint)
+    config_path.write_text(f'[collector]\nurl = "{endpoint}"\n')
     with pytest.raises(CollectorMediaConfigurationException):
         await container.get(MediaSource)
 

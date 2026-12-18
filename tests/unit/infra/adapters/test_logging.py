@@ -34,8 +34,6 @@ def isolate_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     logger_class = logging.getLoggerClass()
     config = structlog.get_config() if structlog.is_configured() else None
     monkeypatch.setattr(root, "handlers", [])
-    monkeypatch.setenv("LOG_LEVEL", "info")
-    monkeypatch.setenv("LOG_FORMAT", "json")
 
     try:
         yield
@@ -134,7 +132,7 @@ def test_log_does_not_render_arguments_or_tracebacks(
 
 def test_structlog_uses_the_same_format(capsys: pytest.CaptureFixture[str]) -> None:
     configure_logging()
-    log = structlog.get_logger(__name__).bind(log_type=LogType.DEV)
+    log = structlog.stdlib.get_logger(__name__).bind(log_type=LogType.DEV)
     log.info("Projection updated", aggregate_version=3, text="private")
 
     record = json.loads(capsys.readouterr().out)
@@ -252,12 +250,10 @@ def test_unmarked_records_and_unknown_types_are_ignored(
 
 
 def test_configure_logging_is_idempotent(
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     configure_logging()
-    monkeypatch.setenv("LOG_LEVEL", "DEBUG")
-    configure_logging()
+    configure_logging(LoggingConfig(level="DEBUG"))
     logger.debug(
         msg="Debug enabled",
         extra={
@@ -293,7 +289,7 @@ def test_loggers_ignore_arbitrary_objects(
             "payload": private,
         },
     )
-    log = structlog.get_logger(__name__).bind(log_type=LogType.DEV)
+    log = structlog.stdlib.get_logger(__name__).bind(log_type=LogType.DEV)
 
     try:
         raise ValueError("private")
@@ -312,12 +308,10 @@ def test_loggers_ignore_arbitrary_objects(
     assert "event_id" not in output.out
 
 
-def test_console_format_from_env(
-    monkeypatch: pytest.MonkeyPatch,
+def test_console_format(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("LOG_FORMAT", "CONSOLE")
-    configure_logging()
+    configure_logging(LoggingConfig(format="console"))
 
     with bound_contextvars(request_id="request", token="private"):
         logger.info(
@@ -335,18 +329,12 @@ def test_console_format_from_env(
 
 
 @pytest.mark.parametrize(
-    ("name", "value"),
-    [("LOG_FORMAT", "file"), ("LOG_LEVEL", "verbose")],
+    ("level", "output_format"),
+    [("INFO", "file"), ("verbose", "json")],
 )
-def test_invalid_logging_config(
-    monkeypatch: pytest.MonkeyPatch,
-    name: str,
-    value: str,
-) -> None:
-    monkeypatch.setenv(name, value)
-
+def test_invalid_logging_config(level: str, output_format: str) -> None:
     with pytest.raises(LoggingConfigurationException):
-        configure_logging()
+        LoggingConfig(level=level, format=output_format)
 
 
 def test_handler_analytics_retain_inbox_context_in_json(

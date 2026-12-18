@@ -1,4 +1,5 @@
 pytest_plugins = (
+    "tests.fixtures.config",
     "tests.fixtures.elasticsearch",
     "tests.fixtures.events",
     "tests.fixtures.broker",

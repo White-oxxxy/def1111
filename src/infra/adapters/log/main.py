@@ -15,7 +15,7 @@ from src.infra.adapters.log.processors import (
 
 def configure_logging(config: LoggingConfig | None = None) -> None:
     if config is None:
-        config = LoggingConfig.from_env()
+        config = LoggingConfig()
 
     structlog.configure(
         processors=[

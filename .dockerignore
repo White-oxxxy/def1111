@@ -8,6 +8,8 @@ __pycache__
 
 .dev.env
 .env
+.env.*
+config/*.local.toml
 
 docs
 tests

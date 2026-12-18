@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -73,6 +74,7 @@ async def processor(
     session: AsyncSession,
     staged: MediaStagedIntegrationEvent,
     media_bucket: str,
+    config_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[MediaUploadProcessor]:
     async def download(request: web.Request) -> web.Response:
@@ -85,7 +87,8 @@ async def processor(
     app = web.Application()
     app.router.add_get("/media/{capture_id}", download)
     async with TestServer(app) as server:
-        monkeypatch.setenv("COLLECTOR_MEDIA_URL", str(server.make_url("/media/")))
+        with config_path.open("a") as file:
+            file.write(f'[collector]\nurl = "{server.make_url("/media/")}"\n')
         monkeypatch.setenv("COLLECTOR_MEDIA_TOKEN", "test")
         client = await scope.get(S3Client)
         await client.create_bucket(Bucket=media_bucket)

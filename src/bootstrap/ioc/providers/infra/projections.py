@@ -1,5 +1,3 @@
-import os
-
 from dishka import Provider, Scope, provide
 
 from src.application.ports.projection_offsets import ProjectionOffsets
@@ -22,6 +20,7 @@ from src.application.ports.readers.voice_activity.projection_writer import (
     VoiceActivityProjectionWriter,
 )
 from src.infra.adapters.elasticsearch.adapter import ElasticsearchAdapter
+from src.infra.adapters.elasticsearch.settings import ElasticsearchSettings
 from src.infra.adapters.projection_offsets.adapter import SQLAlchemyProjectionOffsets
 from src.infra.convertors.analytics import AnalyticsDocumentConvertor
 from src.infra.convertors.message import MessageDocumentConvertor
@@ -47,10 +46,8 @@ class ProjectionsProvider(Provider):
     )
 
     @provide(scope=Scope.APP)
-    def message_index(self) -> MessageIndex:
-        return MessageIndex(
-            os.getenv("ELASTICSEARCH_MESSAGE_INDEX", "analytics-messages-v1")
-        )
+    def message_index(self, settings: ElasticsearchSettings) -> MessageIndex:
+        return MessageIndex(settings.message_index)
 
     @provide(scope=Scope.APP)
     async def message_writer(
@@ -70,10 +67,8 @@ class ProjectionsProvider(Provider):
         return writer
 
     @provide(scope=Scope.APP)
-    def analytics_indices(self) -> AnalyticsIndices:
-        return AnalyticsIndices(
-            os.getenv("ELASTICSEARCH_ANALYTICS_PREFIX", "analytics")
-        )
+    def analytics_indices(self, settings: ElasticsearchSettings) -> AnalyticsIndices:
+        return AnalyticsIndices(settings.analytics_prefix)
 
     @provide(scope=Scope.APP)
     async def activity_writer(

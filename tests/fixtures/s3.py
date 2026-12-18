@@ -1,5 +1,6 @@
 import os
 from collections.abc import Iterator
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -23,11 +24,14 @@ def s3_endpoint() -> Iterator[str]:
 
 
 @pytest.fixture
-def media_bucket(monkeypatch: pytest.MonkeyPatch, s3_endpoint: str) -> str:
+def media_bucket(
+    config_path: Path, monkeypatch: pytest.MonkeyPatch, s3_endpoint: str
+) -> str:
     bucket = f"media-{uuid4().hex}"
-    monkeypatch.setenv("S3_BUCKET", bucket)
-    monkeypatch.setenv("S3_ENDPOINT_URL", s3_endpoint)
+    with config_path.open("a") as file:
+        file.write(
+            f'[s3]\nbucket = "{bucket}"\nendpoint_url = "{s3_endpoint}"\nregion = "us-east-1"\n'
+        )
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     return bucket

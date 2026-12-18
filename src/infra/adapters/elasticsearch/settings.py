@@ -4,12 +4,17 @@ from dataclasses import dataclass, field
 from src.infra.adapters.elasticsearch.exception import (
     ElasticsearchConfigurationException,
 )
+from src.infra.config_loader import env_secret
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ElasticsearchSettings:
-    url: str = field(repr=False)
-    api_key: str | None = field(default=None, repr=False)
+    url: str = field(default="http://127.0.0.1:9200", repr=False)
+    message_index: str = "analytics-messages-v1"
+    analytics_prefix: str = "analytics"
+    api_key: str | None = field(
+        init=False, repr=False, default_factory=env_secret("ELASTICSEARCH_API_KEY")
+    )
 
     def __post_init__(self) -> None:
         if not self.url.strip():

@@ -1,0 +1,33 @@
+[logging]
+level = "INFO"
+format = "json"
+
+[cockroach]
+host = "127.0.0.1"
+port = 26257
+database = "defaultdb"
+user = "root"
+
+[kafka]
+bootstrap_servers = ["127.0.0.1:9092"]
+client_id = "discord-analytics"
+
+[schema_registry]
+url = "http://127.0.0.1:8081"
+auto_register = true
+
+[elasticsearch]
+url = "http://127.0.0.1:9200"
+message_index = "analytics-messages-v1"
+analytics_prefix = "analytics"
+
+[s3]
+bucket = "media"
+region = "us-east-1"
+endpoint_url = "http://127.0.0.1:5000"
+
+[media_upload]
+lease_seconds = 120
+max_attempts = 6
+retry_seconds = 5
+max_retry_seconds = 1800

@@ -1,5 +1,6 @@
 import os
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -9,6 +10,7 @@ from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from src.infra.projections.indices import AnalyticsIndex
+from src.infra.projections.message import MessageIndex
 
 
 @pytest.fixture(scope="session")
@@ -30,14 +32,26 @@ def elasticsearch_url() -> Iterator[str]:
 
 
 @pytest.fixture
+def index_prefix() -> str:
+    return f"analytics-{uuid4().hex}"
+
+
+@pytest.fixture
 async def message_index(
+    config_path: Path,
+    index_prefix: str,
     elasticsearch_url: str,
     container: AsyncContainer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[str]:
     index = f"messages-{uuid4().hex}"
-    monkeypatch.setenv("ELASTICSEARCH_URL", elasticsearch_url)
-    monkeypatch.setenv("ELASTICSEARCH_MESSAGE_INDEX", index)
+    config_path.write_text(
+        f"""[elasticsearch]
+url = "{elasticsearch_url}"
+message_index = "{index}"
+analytics_prefix = "{index_prefix}"
+"""
+    )
     monkeypatch.delenv("ELASTICSEARCH_API_KEY", raising=False)
     client = await container.get(AsyncElasticsearch)
     try:
@@ -50,16 +64,15 @@ async def message_index(
 async def analytics_prefix(
     message_index: str,
     container: AsyncContainer,
-    monkeypatch: pytest.MonkeyPatch,
+    index_prefix: str,
 ) -> AsyncIterator[str]:
-    value = f"analytics-{uuid4().hex}"
-    monkeypatch.setenv("ELASTICSEARCH_ANALYTICS_PREFIX", value)
     client = await container.get(AsyncElasticsearch)
+    assert (await container.get(MessageIndex)).name == message_index
 
     try:
-        yield value
+        yield index_prefix
     finally:
         await client.indices.delete(
-            index=[index.index_name(value).name for index in AnalyticsIndex],
+            index=[index.index_name(index_prefix).name for index in AnalyticsIndex],
             ignore_unavailable=True,
         )

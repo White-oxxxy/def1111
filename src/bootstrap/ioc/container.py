@@ -1,9 +1,11 @@
 from dishka import AsyncContainer, make_async_container
 
+from src.bootstrap.config import Process, load_process_config
 from src.bootstrap.ioc.providers.application.commands import CommandsProvider
 from src.bootstrap.ioc.providers.application.projections import (
     ProjectionHandlersProvider,
 )
+from src.bootstrap.ioc.providers.config import ConfigProvider
 from src.bootstrap.ioc.providers.infra.convertors import (
     ConvertorsProvider,
 )
@@ -21,8 +23,10 @@ from src.bootstrap.ioc.providers.infra.transactional_manager import (
 )
 
 
-def create_container() -> AsyncContainer:
+def create_container(*, process: Process | None = None) -> AsyncContainer:
+    config = load_process_config(process) if process is not None else None
     return make_async_container(
+        ConfigProvider(config),
         ConvertorsProvider(),
         DatabaseConvertorsProvider(),
         ElasticsearchProvider(),

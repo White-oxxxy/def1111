@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 from dishka import AsyncContainer, make_async_container
@@ -22,7 +23,10 @@ from tests.ioc.integration_events import EmptyEventTypeMapProvider
 
 
 @pytest.fixture
-async def container() -> AsyncIterator[AsyncContainer]:
+async def container(
+    config_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncContainer]:
+    monkeypatch.setenv("CONFIG_PATH", str(config_path))
     app = create_container()
     try:
         yield app

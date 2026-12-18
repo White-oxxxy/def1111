@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -18,20 +19,22 @@ MEDIA = MediaFile(data=b"private content", content_type="image/png")
 
 
 async def test_missing_bucket(container: AsyncContainer) -> None:
-    with (
-        patch.dict(os.environ, {"S3_BUCKET": ""}),
-        pytest.raises(S3ConfigurationException),
-    ):
+    with pytest.raises(S3ConfigurationException):
         _ = await container.get(MediaStorage)
 
 
 async def test_signed_download_url(
-    caplog: pytest.LogCaptureFixture, container: AsyncContainer
+    caplog: pytest.LogCaptureFixture, container: AsyncContainer, config_path: Path
 ) -> None:
+    config_path.write_text(
+        """[s3]
+bucket = "media"
+endpoint_url = "https://storage.example.org"
+region = "us-east-1"
+"""
+    )
     settings = {
-        "S3_BUCKET": "media",
-        "S3_ENDPOINT_URL": "https://storage.example.org",
-        "AWS_DEFAULT_REGION": "us-east-1",
+        "CONFIG_PATH": str(config_path),
         "AWS_ACCESS_KEY_ID": "test",
         "AWS_SECRET_ACCESS_KEY": "test",
     }
