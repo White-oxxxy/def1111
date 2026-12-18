@@ -69,6 +69,15 @@ docker compose -f docker_compose/app.yaml -f docker_compose/messaging.yaml confi
 
 Ридеры доступны в `Scope.REQUEST` Dishka. При создании [AnalyticsProjectionHandler](src/infra/projections/handler.py) в `Scope.REQUEST` с сессией Inbox провайдеры записи создают недостающие индексы. Данные попадают в поиск после refresh. Для [статистики](src/application/ports/readers/statistics/reader.py) нужны поддержка Point in Time и скрипты Painless. В запросах с голосовыми метриками укажите подтверждённое время `data_as_of`.
 
+## Kafka и Schema Registry
+
+[Фабрики клиентов](src/infra/adapters/message_broker/clients.py) получают настройки из секций `kafka` и `schema_registry`. Если задана пара учётных данных Kafka, подключение использует SASL/PLAIN поверх TLS. Для Basic Auth реестра укажите URL с HTTPS.
+
+[MessageBrokerProvider](src/bootstrap/ioc/providers/infra/message_broker.py) создаёт клиентов по первому запросу и закрывает их вместе с контейнером Dishka. Внутри одного приложения запросы используют общий `KafkaBroker`, `AsyncSchemaRegistryClient` и `SchemaRegistryCodec` с кешем сериализаторов.
+
+- Для публикации в `outbox` запросите порт `MessageBroker`. Адаптер кодирует события в Protobuf и ждёт подтверждения Kafka.
+- В `consumer` получите `SchemaRegistryCodec` и `KafkaBroker`, зарегистрируйте подписки и вызовите `await broker.start()`. [Пример обмена](tests/integration/infra/test_kafka.py) использует отдельный контейнер для каждого процесса.
+
 ## Protobuf
 
 Исходники схем Kafka и каталог событий находятся в [discord-contracts](https://github.com/White-oxxxy/discord-contracts). Analytics использует готовый [дескриптор](src/infra/adapters/message_broker/protobuf/events.pb). В [events.lock](src/infra/adapters/message_broker/protobuf/events.lock) зафиксированы версия сборки, SHA-256 и каталог. Для сборки, запуска и тестов сервиса достаточно этих файлов. Компилятор Protobuf и соседний репозиторий нужны только при обновлении или сверке с исходниками.

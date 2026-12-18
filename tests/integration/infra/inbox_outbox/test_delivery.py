@@ -2,7 +2,7 @@ import asyncio
 from dataclasses import dataclass
 from unittest.mock import AsyncMock
 
-from confluent_kafka.schema_registry import AsyncSchemaRegistryClient
+from dishka import AsyncContainer
 from faststream.confluent import KafkaBroker, KafkaMessage
 from sqlalchemy import select
 
@@ -11,7 +11,6 @@ from src.infra.adapters.event_bus import EventBusAdapter
 from src.infra.adapters.inbox_outbox.message import InboxSubscription, MessageStatus
 from src.infra.adapters.inbox_outbox.processors.inbox import InboxProcessor
 from src.infra.adapters.inbox_outbox.processors.outbox import OutboxProcessor
-from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
 )
@@ -19,10 +18,10 @@ from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
 )
 from src.infra.adapters.message_broker.message import Message
+from src.infra.adapters.message_broker.port import MessageBroker
 from src.infra.adapters.message_broker.schema_registry import SchemaRegistryCodec
 from src.infra.db.models.inbox import InboxMessageModel
 from src.infra.db.models.outbox import OutboxMessageModel
-from tests.fixtures.kafka import KafkaEndpoints
 from tests.fixtures.processors import Processors
 
 
@@ -104,13 +103,14 @@ async def test_publish_after_commit(processors: Processors) -> None:
 
 
 async def test_processors_with_kafka(
-    kafka: KafkaEndpoints, processors: Processors
+    kafka_apps: tuple[AsyncContainer, AsyncContainer], processors: Processors
 ) -> None:
     await processors.enqueue()
     topic = "discord-analytics.processors-test"
-    config = {"url": kafka.registry}
+    outbox, consumer = kafka_apps
+    codec = await consumer.get(SchemaRegistryCodec)
     result: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
-    broker = KafkaBroker(kafka.bootstrap)
+    broker = await consumer.get(KafkaBroker)
 
     @broker.subscriber(
         topic,
@@ -124,24 +124,18 @@ async def test_processors_with_kafka(
         if raw.key() == str(processors.event.aggregate_id.value).encode():
             result.set_result(message.body)
 
-    async with (
-        AsyncSchemaRegistryClient(config) as writer,
-        AsyncSchemaRegistryClient(config) as reader,
-        broker,
-    ):
-        await broker.start()
-        publisher = OutboxProcessor(
-            processors.outbox,
-            FastStreamKafkaAdapter(broker, SchemaRegistryCodec(writer)),
-            processors.manager,
-            lambda event: (topic, event.aggregate_id),
-        )
-        assert await publisher.process_next() == MessageStatus.PUBLISHED
-        data = await asyncio.wait_for(result, timeout=30)
-        codec = SchemaRegistryCodec(reader, auto_register=False)
-        received = await codec.decode(topic, data, EventDeletedIntegrationEvent)
-        async with processors.manager.transaction():
-            await processors.inbox.add(received, subscription=InboxSubscription.COMMAND)
+    await broker.start()
+    publisher = OutboxProcessor(
+        processors.outbox,
+        await outbox.get(MessageBroker),
+        processors.manager,
+        lambda event: (topic, event.aggregate_id),
+    )
+    assert await publisher.process_next() == MessageStatus.PUBLISHED
+    data = await asyncio.wait_for(result, timeout=30)
+    received = await codec.decode(topic, data, EventDeletedIntegrationEvent)
+    async with processors.manager.transaction():
+        await processors.inbox.add(received, subscription=InboxSubscription.COMMAND)
     handle = AsyncMock()
     processor = InboxProcessor(
         processors.inbox,

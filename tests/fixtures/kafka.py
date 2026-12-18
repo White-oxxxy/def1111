@@ -1,15 +1,23 @@
+import json
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
+from dishka import AsyncContainer
 from testcontainers.community.kafka import KafkaContainer
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.network import Network
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
+from src.bootstrap.ioc.container import create_container
 
-@dataclass(frozen=True, slots=True)
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
 class KafkaEndpoints:
     bootstrap: str
     registry: str
@@ -51,3 +59,36 @@ def kafka() -> Iterator[KafkaEndpoints]:
                 broker.get_bootstrap_server(),
                 f"http://{registry.get_container_host_ip()}:{registry.get_exposed_port(8081)}",
             )
+
+
+@pytest.fixture
+def clear_kafka_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("KAFKA_SASL_USERNAME", raising=False)
+    monkeypatch.delenv("KAFKA_SASL_PASSWORD", raising=False)
+    monkeypatch.delenv("SCHEMA_REGISTRY_BASIC_AUTH_USER_INFO", raising=False)
+
+
+@pytest.fixture
+async def kafka_apps(
+    kafka: KafkaEndpoints,
+    config_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    clear_kafka_credentials: None,
+) -> AsyncIterator[tuple[AsyncContainer, AsyncContainer]]:
+    monkeypatch.setenv("CONFIG_PATH", str(config_path))
+    config = f"""
+[logging]
+[cockroach]
+host = "database"
+database = "analytics"
+user = "app"
+[kafka]
+bootstrap_servers = {json.dumps(kafka.bootstrap.split(","))}
+[schema_registry]
+url = {json.dumps(kafka.registry)}
+"""
+    config_path.write_text(config)
+    async with create_container(process="consumer") as consumer:
+        config_path.write_text(config + "auto_register = true\n")
+        async with create_container(process="outbox") as outbox:
+            yield outbox, consumer

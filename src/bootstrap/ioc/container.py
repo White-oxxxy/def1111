@@ -17,6 +17,7 @@ from src.bootstrap.ioc.providers.infra.event_store import EventStoreProvider
 from src.bootstrap.ioc.providers.infra.inbox_outbox import InboxOutboxProvider
 from src.bootstrap.ioc.providers.infra.media_files import MediaFilesProvider
 from src.bootstrap.ioc.providers.infra.media_source import MediaSourceProvider
+from src.bootstrap.ioc.providers.infra.message_broker import MessageBrokerProvider
 from src.bootstrap.ioc.providers.infra.projections import ProjectionsProvider
 from src.bootstrap.ioc.providers.infra.readers import ReadersProvider
 from src.bootstrap.ioc.providers.infra.s3 import S3Provider
@@ -41,6 +42,7 @@ def create_container(
         InboxOutboxProvider(),
         MediaFilesProvider(),
         MediaSourceProvider(),
+        MessageBrokerProvider(),
         CommandsProvider(),
         ProjectionHandlersProvider(),
         ProjectionsProvider(),
