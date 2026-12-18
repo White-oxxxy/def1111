@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 from src.application.ports.readers.voice_activity.projection_writer import (
     VoiceActivityProjectionWriter,
@@ -19,6 +20,7 @@ class VoiceProjectionHandler(ProjectionHandler):
     event_type = VoiceDomainEvent
     _voice: VoiceActivityProjectionWriter
 
+    @override
     async def _write(self, events: list[DomainEvent], *, last_version: int) -> None:
         aggregate = VoiceAggregate.rehydrate(events)
         version = aggregate.current_version.value

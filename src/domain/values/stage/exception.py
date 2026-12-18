@@ -30,7 +30,7 @@ class StageInstanceDiscordIdIncorrectFormatException(StageInstanceValueException
     @property
     def message(self) -> str:
         message = "Stage instance Discord ID must be a positive decimal string"
-        
+
         return message
 
 

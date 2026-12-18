@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.command.voice.observe_voice_state.command import (
     ObserveVoiceStateCommand,
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 class ObserveVoiceStateCommandHandler(
     VoiceStateHandler[ObserveVoiceStateCommand],
 ):
+    @override
     async def handle(self, command: ObserveVoiceStateCommand) -> None:
         log_context = self._log_context(
             logger,

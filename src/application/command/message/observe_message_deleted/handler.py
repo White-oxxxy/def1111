@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.command.message.observe_message_deleted.command import (
     ObserveMessageDeletedCommand,
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 class ObserveMessageDeletedCommandHandler(
     MessageStreamHandler[ObserveMessageDeletedCommand],
 ):
+    @override
     async def handle(self, command: ObserveMessageDeletedCommand) -> None:
         log_context = self._log_context(
             logger,

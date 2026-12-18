@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 from src.domain.values.base import SimpleValueObject
 
@@ -10,5 +11,6 @@ from src.domain.values.base import SimpleValueObject
 class UserDiscordIdValue(SimpleValueObject[str]):
     _value: str
 
+    @override
     def validate(self) -> None:
         return super().validate()

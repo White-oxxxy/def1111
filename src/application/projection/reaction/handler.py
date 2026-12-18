@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 from src.application.ports.readers.reaction.projection_writer import (
     ReactionProjectionWriter,
@@ -19,6 +20,7 @@ class ReactionProjectionHandler(ProjectionHandler):
     event_type = ReactionDomainEvent
     _reactions: ReactionProjectionWriter
 
+    @override
     async def _write(self, events: list[DomainEvent], *, last_version: int) -> None:
         latest = events[-1]
         if not isinstance(latest, ReactionDomainEvent):

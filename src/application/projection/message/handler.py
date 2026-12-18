@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 from src.application.ports.readers.media_gallery.projection_writer import (
     MediaGalleryProjectionWriter,
@@ -27,6 +28,7 @@ class MessageProjectionHandler(ProjectionHandler):
     _messages: MessageProjectionWriter
     _gallery: MediaGalleryProjectionWriter
 
+    @override
     async def _write(self, events: list[DomainEvent], *, last_version: int) -> None:
         aggregate = MessageAggregate.rehydrate(events)
         edited_at = None

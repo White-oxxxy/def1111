@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TypedDict
+from typing import TypedDict, override
 
 from src.domain.values.base import CompositeValueObject
 from src.domain.values.entity import EntityIdValue
@@ -19,8 +19,9 @@ class VoiceFlagsValue(CompositeValueObject):
     self_deafened: bool = False
     suppressed: bool = False
 
+    @override
     def validate(self) -> None:
-        return 
+        return
 
 
 class VoiceEventContext(TypedDict):

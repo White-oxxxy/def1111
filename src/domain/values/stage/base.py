@@ -1,19 +1,22 @@
 from dataclasses import dataclass
+from typing import override
 
 from src.domain.values.base import SimpleValueObject
 from src.domain.values.stage.exception import (
     StageInstanceDiscordIdIncorrectFormatException,
     StageInstanceTopicCannotBeBlankStringException,
 )
+from src.domain.values.validators import non_blank
 
 
 @dataclass(
-    frozen=True, 
+    frozen=True,
     slots=True,
 )
 class StageInstanceDiscordIdValue(SimpleValueObject[str]):
     _value: str
 
+    @override
     def validate(self) -> None:
         super().validate()
 
@@ -27,17 +30,15 @@ class StageInstanceDiscordIdValue(SimpleValueObject[str]):
 
 
 @dataclass(
-    frozen=True, 
+    frozen=True,
     slots=True,
 )
 class StageInstanceTopicNameValue(SimpleValueObject[str]):
     _value: str
 
+    @override
     def validate(self) -> None:
         super().validate()
-        
-        if (
-            not isinstance(self._value, str) 
-            or not self._value.strip()
-        ):
-                raise StageInstanceTopicCannotBeBlankStringException()
+
+        if not non_blank(self._value):
+            raise StageInstanceTopicCannotBeBlankStringException()

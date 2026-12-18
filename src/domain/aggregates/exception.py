@@ -85,5 +85,5 @@ class EventsVersionArentConsecutiveException(AggregateException):
     @property
     def message(self) -> str:
         message = "Event versions are not consecutive"
-    
+
         return message

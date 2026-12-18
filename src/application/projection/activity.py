@@ -94,5 +94,7 @@ class ActivityEventConvertor:
                     add(event.message_author_discord_id.value, "MESSAGE_AUTHOR")
             case VoiceDomainEvent():
                 add(event.user_discord_id.value, "SUBJECT")
+            case _:
+                return ()
 
         return tuple(participants)

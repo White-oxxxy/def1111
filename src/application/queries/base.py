@@ -30,6 +30,6 @@ QueryResultType = TypeVar("QueryResultType", bound=BaseQueryResult)
 class BaseQueryHandler[QueryType, QueryResultType](ABC):
     @abstractmethod
     async def handle(
-        self, 
+        self,
         query: QueryType,
     ) -> QueryResultType: ...

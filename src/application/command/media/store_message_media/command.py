@@ -10,6 +10,7 @@ from src.application.command.observation import valid_id
 from src.application.ports.media_storage.metadata import MediaUpload
 from src.application.ports.media_storage.reference import MediaReference
 from src.domain.values.message.media import MessageMediaSource
+from src.domain.values.validators import non_blank
 
 
 @dataclass(
@@ -32,8 +33,7 @@ class StoreMessageMediaCommand(BaseCommand):
             or not valid_id(upload.reference.message_id)
             or not valid_id(upload.reference.media_id)
             or upload.reference.source not in tuple(MessageMediaSource)
-            or not isinstance(upload.content_type, str)
-            or not upload.content_type.strip()
+            or not non_blank(upload.content_type)
             or type(upload.size_bytes) is not int
             or not 0 < upload.size_bytes < 2**63
             or not isinstance(upload.checksum, str)

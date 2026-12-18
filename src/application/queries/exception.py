@@ -4,11 +4,7 @@ from dataclasses import dataclass
 from src.application.exception import ApplicationException
 
 
-@dataclass(
-    frozen=True,
-    slots=True,
-    eq=False
-)
+@dataclass(frozen=True, slots=True, eq=False)
 class QueryHandlerException(
     ApplicationException,
     ABC,

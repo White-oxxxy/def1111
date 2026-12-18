@@ -55,7 +55,7 @@ class EventTypeIsntBelongToMessageException(MessageAggregateException):
 )
 class UnsupportedMessageEventException(MessageAggregateException):
     event: MessageDomainEvent
-    
+
     @property
     def message(self) -> str:
         message = f"Unsupported message event: {type(self.event).__name__}"
@@ -77,8 +77,8 @@ class DifferentMessagesEventsException(MessageAggregateException):
 
 
 @dataclass(
-    frozen=True, 
-    slots=True, 
+    frozen=True,
+    slots=True,
     eq=False,
 )
 class DifferentMessagesGuildIdException(MessageAggregateException):

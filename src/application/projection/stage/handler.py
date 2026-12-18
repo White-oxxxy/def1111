@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 from src.application.ports.readers.stage_instance.projection_writer import (
     StageInstanceProjectionWriter,
@@ -18,6 +19,7 @@ class StageProjectionHandler(ProjectionHandler):
     event_type = StageInstanceDomainEvent
     _stage: StageInstanceProjectionWriter
 
+    @override
     async def _write(self, events: list[DomainEvent], *, last_version: int) -> None:
         stage = StageInstanceAggregate.rehydrate(events)
         await self._stage.save(

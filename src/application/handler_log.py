@@ -2,6 +2,7 @@ import logging
 from asyncio import CancelledError
 from time import perf_counter_ns
 from types import TracebackType
+from typing import override
 from uuid import UUID
 
 from src.infra.adapters.log.constants import LogType
@@ -25,10 +26,12 @@ class HandlerLogContext(LogContext):
         self._logger = logger
         self.unchanged = False
 
+    @override
     def __enter__(self) -> None:
         super().__enter__()
         self._started_at = perf_counter_ns()
 
+    @override
     def __exit__(
         self,
         error_type: type[BaseException] | None,

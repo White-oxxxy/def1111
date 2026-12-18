@@ -5,6 +5,7 @@ from src.application.command.stage.discover_stage_instance.exception import (
     InvalidObservationException,
 )
 from src.application.command.stage.observation import StageObservationCommand
+from src.domain.values.validators import non_blank
 
 
 @dataclass(
@@ -19,9 +20,5 @@ class DiscoverStageInstanceCommand(StageObservationCommand):
     def __post_init__(self) -> None:
         self._validate_stage(InvalidObservationException)
 
-        if (
-            self.source != "reconciliation"
-            or not isinstance(self.topic, str)
-            or not self.topic.strip()
-        ):
+        if self.source != "reconciliation" or not non_blank(self.topic):
             raise InvalidObservationException()

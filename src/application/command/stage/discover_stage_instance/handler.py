@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.command.stage.discover_stage_instance.command import (
     DiscoverStageInstanceCommand,
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 class DiscoverStageInstanceCommandHandler(
     StageObservationHandler[DiscoverStageInstanceCommand],
 ):
+    @override
     async def handle(self, command: DiscoverStageInstanceCommand) -> None:
         log_context = self._log_context(
             logger,

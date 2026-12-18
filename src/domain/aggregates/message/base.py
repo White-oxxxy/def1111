@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from typing import override
 
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.aggregates.message.exception import (
@@ -48,40 +49,32 @@ class MessageAggregate(ActivityAggregate):
     media_updated_at: datetime | None = None
     sent_at: datetime | None = None
 
-    def observe(
-        self, 
-        event: MessageDomainEvent
-    ) -> None:
+    def observe(self, event: MessageDomainEvent) -> None:
         self._validate_event(event)
-    
+
         if (
             isinstance(event, MessageOriginRecordedDomainEvent)
             and self.sent_at is not None
         ):
             content_at = event.edited_at or event.sent_at
-    
+
             fills_author = (
-                self.author_discord_id is None
-                and event.author_discord_id is not None
+                self.author_discord_id is None and event.author_discord_id is not None
             )
             fills_webhook = (
-                self.webhook_discord_id is None
-                and event.webhook_discord_id is not None
+                self.webhook_discord_id is None and event.webhook_discord_id is not None
             )
             updates_content = self._should_update_content(
                 event.content,
                 content_at,
             )
-    
+
             if not (fills_author or fills_webhook or updates_content):
                 return
-    
-        if (
-            isinstance(event, MessageDeletedDomainEvent)
-            and self.deleted_at is not None
-        ):
+
+        if isinstance(event, MessageDeletedDomainEvent) and self.deleted_at is not None:
             return
-    
+
         self._apply(event)
 
     def _should_update_content(
@@ -115,7 +108,7 @@ class MessageAggregate(ActivityAggregate):
         return content.media is not None and (
             self.media_updated_at is None or content_at > self.media_updated_at
         )
-    
+
     def _update_content(
         self,
         content: MessageContentValue | None,
@@ -123,30 +116,31 @@ class MessageAggregate(ActivityAggregate):
     ) -> None:
         if content is None or self.deleted_at is not None:
             return
-    
+
         update_text: bool = self._should_update_text(content, content_at)
         update_media: bool = self._should_update_media(content, content_at)
-    
+
         if not (update_text or update_media):
             return
-    
+
         current: MessageContentValue | None = self.content
         text: MessageTextValue | None = current.text if current is not None else None
-        media: tuple[MessageMediaValue, ...] | None = current.media if current is not None else None
-    
+        media: tuple[MessageMediaValue, ...] | None = (
+            current.media if current is not None else None
+        )
+
         if update_text:
             text = content.text
             self.text_updated_at = content_at
-    
+
         if update_media:
             media = content.media
             self.media_updated_at = content_at
-    
+
         self.content = MessageContentValue(text=text, media=media)
 
-    
     def _validate_event(
-        self, 
+        self,
         event: MessageDomainEvent,
     ) -> None:
         self._check_stream(event)
@@ -156,7 +150,7 @@ class MessageAggregate(ActivityAggregate):
             and self.guild_discord_id != event.guild_discord_id
         ):
             raise DifferentMessagesGuildIdException()
-        
+
         if (
             self.channel_discord_id is not None
             and self.channel_discord_id != event.channel_discord_id
@@ -169,55 +163,53 @@ class MessageAggregate(ActivityAggregate):
         ):
             raise DifferentMessagesEventsException()
 
+    @override
     def _when(self, event: DomainEvent) -> None:
         if not isinstance(event, MessageDomainEvent):
             raise EventTypeIsntBelongToMessageException()
-        
+
         self._validate_event(event)
 
         match event:
             case MessageCreatedDomainEvent():
                 if self.sent_at is None:
-                        self.sent_at = event.sent_at
-                
+                    self.sent_at = event.sent_at
+
                 if self.author_discord_id is None:
                     self.author_discord_id = event.author_discord_id
-                
+
                 if self.webhook_discord_id is None:
                     self.webhook_discord_id = event.webhook_discord_id
-                
+
                 self._update_content(
                     event.content,
                     event.edited_at or event.sent_at,
                 )
-                
+
             case MessageDiscoveredInHistoryDomainEvent():
                 if self.sent_at is None:
-                        self.sent_at = event.sent_at
-                
+                    self.sent_at = event.sent_at
+
                 if self.author_discord_id is None:
                     self.author_discord_id = event.author_discord_id
-                
+
                 if self.webhook_discord_id is None:
                     self.webhook_discord_id = event.webhook_discord_id
-                
+
                 self._update_content(
                     event.content,
                     event.edited_at or event.sent_at,
                 )
-                
+
             case MessageEditedDomainEvent():
                 if (
                     self.author_discord_id is None
                     and event.author_discord_id is not None
                 ):
                     self.author_discord_id = event.author_discord_id
-                
-                self._update_content(
-                    event.content, 
-                    event.effective_at
-                )
-                
+
+                self._update_content(event.content, event.effective_at)
+
             case MessageDeletedDomainEvent():
                 self.deleted_at = event.effective_at
                 self.content = None

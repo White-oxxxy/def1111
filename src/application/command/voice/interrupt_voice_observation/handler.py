@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.command.observation import ObservationHandler
 from src.application.command.voice.interrupt_voice_observation.command import (
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 class InterruptVoiceObservationCommandHandler(
     ObservationHandler[InterruptVoiceObservationCommand],
 ):
+    @override
     async def handle(self, command: InterruptVoiceObservationCommand) -> None:
         log_context = self._log_context(
             logger,

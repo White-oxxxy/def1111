@@ -42,7 +42,7 @@ class EventTypeIsntBelongToStageInstanceException(StageInstanceAggregateExceptio
 )
 class UnsupportedStageInstanceEventException(StageInstanceAggregateException):
     event: StageInstanceDomainEvent
-    
+
     @property
     def message(self) -> str:
         message = f"Unsupported stage instance event: {type(self.event).__name__}"

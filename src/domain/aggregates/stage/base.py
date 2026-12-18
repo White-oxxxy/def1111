@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import override
 
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.aggregates.stage.exception import (
@@ -28,7 +29,7 @@ class StageInstanceAggregate(ActivityAggregate):
     stream_name = "stage-instance"
 
     guild_discord_id: GuildDiscordIdValue | None = field(
-        default=None, 
+        default=None,
         init=False,
     )
     stage_instance_discord_id: StageInstanceDiscordIdValue | None = field(
@@ -36,28 +37,28 @@ class StageInstanceAggregate(ActivityAggregate):
         init=False,
     )
     channel_discord_id: ChannelDiscordIdValue | None = field(
-        default=None, 
+        default=None,
         init=False,
     )
     topic: StageInstanceTopicNameValue | None = field(
-        default=None, 
+        default=None,
         init=False,
     )
     discovered_at: datetime | None = field(
-        default=None, 
+        default=None,
         init=False,
     )
     started_at: datetime | None = field(
-        default=None, 
+        default=None,
         init=False,
     )
     ended_at: datetime | None = field(
-        default=None, 
+        default=None,
         init=False,
     )
 
     def observe(
-        self, 
+        self,
         event: StageInstanceDomainEvent,
     ) -> None:
         self._validate_event(event)
@@ -74,28 +75,27 @@ class StageInstanceAggregate(ActivityAggregate):
             case StageInstanceStartedDomainEvent():
                 if self.started_at is not None:
                     return
-            
+
                 if self.ended_at is not None and (
-                    event.occurred_at is None 
-                    or event.occurred_at > self.ended_at
+                    event.occurred_at is None or event.occurred_at > self.ended_at
                 ):
                     return
 
             case StageTopicChangedDomainEvent():
-                if (
-                    self.ended_at is not None
-                    or self.topic == event.topic
-                ):
+                if self.ended_at is not None or self.topic == event.topic:
                     return
 
             case StageInstanceEndedDomainEvent():
                 if self.ended_at is not None:
                     return
 
+            case _:
+                raise UnsupportedStageInstanceEventException(event=event)
+
         self._apply(event)
 
     def _validate_event(
-        self, 
+        self,
         event: StageInstanceDomainEvent,
     ) -> None:
         self._check_stream(event)
@@ -107,6 +107,7 @@ class StageInstanceAggregate(ActivityAggregate):
         ):
             raise StageBelongsToDifferentDiscordInstanceException()
 
+    @override
     def _when(self, event: DomainEvent) -> None:
         if not isinstance(event, StageInstanceDomainEvent):
             raise EventTypeIsntBelongToStageInstanceException()
@@ -129,13 +130,10 @@ class StageInstanceAggregate(ActivityAggregate):
 
             case StageInstanceEndedDomainEvent():
                 ended_at = event.effective_at
-            
-                if (
-                    self.started_at is not None
-                    and self.started_at > ended_at
-                ):
+
+                if self.started_at is not None and self.started_at > ended_at:
                     self.started_at = None
-                
+
                 self.ended_at = ended_at
 
             case _:

@@ -1,5 +1,6 @@
+from collections.abc import Sized
+
 from src.domain.types import Number
-from src.domain.values.base import ValueType
 from src.domain.values.exception import (
     InvalidNumberTypeException,
     NotPositiveNumberException,
@@ -8,8 +9,8 @@ from src.domain.values.exception import (
 )
 
 
-def is_positive(value: ValueType) -> None: #pyright: ignore[reportInvalidTypeVarUse]
-    if not(isinstance(value, Number)):
+def is_positive(value: object) -> None:
+    if not isinstance(value, Number):
         raise InvalidNumberTypeException()
 
     if value < 0:
@@ -17,9 +18,9 @@ def is_positive(value: ValueType) -> None: #pyright: ignore[reportInvalidTypeVar
 
 
 def len_validate(
-    value: ValueType, #pyright: ignore[reportInvalidTypeVarUse]
+    value: Sized,
     max_len: int,
-    min_len:int,
+    min_len: int,
 ) -> None:
     value_len: int = len(value)
 
@@ -34,3 +35,7 @@ def len_validate(
             _min_len=min_len,
             current_len=value_len,
         )
+
+
+def non_blank(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())

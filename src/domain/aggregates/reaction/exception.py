@@ -42,7 +42,7 @@ class EventTypeIsntBelongToReactionException(ReactionAggregateException):
 )
 class UnsupportedReactionEventException(ReactionAggregateException):
     event: ReactionDomainEvent
-    
+
     @property
     def message(self) -> str:
         message = f"Unsupported reaction event: {type(self.event).__name__}"

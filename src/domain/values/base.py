@@ -3,10 +3,7 @@ from abc import (
     abstractmethod,
 )
 from dataclasses import dataclass
-from typing import (
-    Any,
-    TypeVar,
-)
+from typing import override
 
 from src.domain.values.exception import (
     EmptyValueException,
@@ -41,9 +38,6 @@ class BaseValueObject(ABC):
         raise NotImplementedError()
 
 
-ValueType = TypeVar("ValueType", bound=Any)
-
-
 @dataclass(
     frozen=True,
     slots=True,
@@ -51,22 +45,23 @@ ValueType = TypeVar("ValueType", bound=Any)
 class SimpleValueObject[ValueType](BaseValueObject):
     _value: ValueType
 
+    @override
     def validate(self) -> None:
-            if self._value is None:
-                raise EmptyValueException()
-    
+        if self._value is None:
+            raise EmptyValueException()
+
     @property
     def value(self) -> ValueType:
         return self._value
-    
+
     @property
     def as_generic(self) -> ValueType:
         return self._value
-    
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, SimpleValueObject):
             raise NotImplementedError
-    
+
         return self._value == other._value
 
 

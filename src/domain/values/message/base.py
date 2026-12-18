@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 from src.domain.values.base import (
     CompositeValueObject,
@@ -18,6 +19,7 @@ from src.domain.values.message.media import MessageMediaValue
 class MessageDiscordIdValue(SimpleValueObject[str]):
     _value: str
 
+    @override
     def validate(self) -> None:
         return super().validate()
 
@@ -29,6 +31,7 @@ class MessageDiscordIdValue(SimpleValueObject[str]):
 class MessageTextValue(SimpleValueObject[str]):
     _value: str
 
+    @override
     def validate(self) -> None:
         return super().validate()
 
@@ -41,14 +44,12 @@ class MessageContentValue(CompositeValueObject):
     text: MessageTextValue | None = None
     media: tuple[MessageMediaValue, ...] | None = None
 
+    @override
     def validate(self) -> None:
         if self.media is not None and not isinstance(self.media, tuple):
             raise UnsupportedCollectionTypeForMediaException()
-            
-        if (
-            self.text is None
-            and self.media is None
-        ):
+
+        if self.text is None and self.media is None:
             raise EmptyMessageContentException()
 
         if self.text is not None:

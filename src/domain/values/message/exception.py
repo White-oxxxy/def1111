@@ -28,7 +28,7 @@ class MessageValueException(
 )
 class MediaTypeNotExistException(MessageValueException):
     media_type: str
-    
+
     @property
     def message(self) -> str:
         message = f"Media type: {self.media_type} does not exist"

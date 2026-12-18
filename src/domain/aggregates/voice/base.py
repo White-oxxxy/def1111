@@ -3,6 +3,7 @@ from dataclasses import (
     field,
 )
 from datetime import datetime
+from typing import override
 
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.aggregates.voice.exception import (
@@ -46,14 +47,13 @@ class VoiceAggregate(ActivityAggregate):
         init=False,
     )
     flags: VoiceFlagsValue = field(
-        default_factory=VoiceFlagsValue, 
+        default_factory=VoiceFlagsValue,
         init=False,
     )
     interrupted: bool = field(default=False, init=False)
     _observed: bool = field(default=False, init=False)
     _stream_key: tuple[GuildDiscordIdValue, UserDiscordIdValue] | None = field(
-        default=None,
-        init=False
+        default=None, init=False
     )
 
     def observe(
@@ -70,7 +70,7 @@ class VoiceAggregate(ActivityAggregate):
             user_discord_id=user_discord_id,
             guild_discord_id=guild_discord_id,
         )
-        
+
         context: VoiceEventContext = {
             "aggregate_id": self.id,
             "guild_discord_id": guild_discord_id,
@@ -80,7 +80,7 @@ class VoiceAggregate(ActivityAggregate):
         if flags is None:
             if channel_discord_id is not None:
                 raise ConnectedVoiceFlagsRequiredException()
-        
+
             flags = VoiceFlagsValue()
 
         event: VoiceDomainEvent
@@ -89,33 +89,31 @@ class VoiceAggregate(ActivityAggregate):
         if self.interrupted:
             event = VoicePresenceReconciledDomainEvent(
                 **context,
-                channel_discord_id=channel_discord_id, 
+                channel_discord_id=channel_discord_id,
                 voice_flags=flags,
             )
 
         elif snapshot and not self._observed:
-             event = VoicePresenceDiscoveredDomainEvent(
-                **context, 
-                channel_discord_id=channel_discord_id, 
-                voice_flags=flags
+            event = VoicePresenceDiscoveredDomainEvent(
+                **context, channel_discord_id=channel_discord_id, voice_flags=flags
             )
-            
+
         elif channel_discord_id is None:
             if previous is None:
                 return
 
             event = VoiceChannelLeftDomainEvent(
-                **context, 
+                **context,
                 previous_channel_discord_id=previous,
             )
 
         elif previous is None:
             event = VoiceChannelJoinedDomainEvent(
-                **context, 
-                channel_discord_id=channel_discord_id, 
+                **context,
+                channel_discord_id=channel_discord_id,
                 voice_flags=flags,
             )
-       
+
         elif channel_discord_id != previous:
             event = VoiceChannelMovedDomainEvent(
                 **context,
@@ -123,30 +121,30 @@ class VoiceAggregate(ActivityAggregate):
                 voice_flags=flags,
                 previous_channel_discord_id=previous,
             )
-            
+
         elif flags != self.flags:
             event = VoiceFlagsChangedDomainEvent(
-                **context, 
-                channel_discord_id=channel_discord_id, 
+                **context,
+                channel_discord_id=channel_discord_id,
                 voice_flags=flags,
             )
-            
+
         else:
             return
-        
+
         self._apply(event)
 
     def interrupt(
-        self, 
-        guild_discord_id: GuildDiscordIdValue, 
-        user_discord_id: UserDiscordIdValue, 
-        observed_at: datetime
+        self,
+        guild_discord_id: GuildDiscordIdValue,
+        user_discord_id: UserDiscordIdValue,
+        observed_at: datetime,
     ) -> None:
         self._check_member(
             user_discord_id=user_discord_id,
             guild_discord_id=guild_discord_id,
         )
-        
+
         if self.interrupted:
             return
 
@@ -170,13 +168,11 @@ class VoiceAggregate(ActivityAggregate):
         user_discord_id: UserDiscordIdValue,
     ) -> None:
         key = (guild_discord_id, user_discord_id)
-        
-        if (
-            self._stream_key is not None 
-            and self._stream_key != key
-        ):
+
+        if self._stream_key is not None and self._stream_key != key:
             raise VoiceObrevationDifferentStreamException()
-    
+
+    @override
     def _when(self, event: DomainEvent) -> None:
         if not isinstance(event, VoiceDomainEvent):
             raise EventTypeIsntBelongToVoiceException()
@@ -202,23 +198,18 @@ class VoiceAggregate(ActivityAggregate):
                 self.channel_discord_id = event.channel_discord_id
                 self.flags = event.voice_flags
                 self.interrupted = False
-            
-            case VoiceChannelLeftDomainEvent():
+
+            case (
+                VoiceChannelLeftDomainEvent()
+                | VoiceChannelObservationInterruptedDomainEvent()
+            ):
                 self.channel_discord_id = None
                 self.flags = VoiceFlagsValue()
                 self.interrupted = isinstance(
-                    event, 
+                    event,
                     VoiceChannelObservationInterruptedDomainEvent,
                 )
-            
-            case VoiceChannelObservationInterruptedDomainEvent():
-                self.channel_discord_id = None
-                self.flags = VoiceFlagsValue()
-                self.interrupted = isinstance(
-                    event, 
-                    VoiceChannelObservationInterruptedDomainEvent,
-                )
-            
+
             case _:
                 raise UnsupportedVoiceEventException(event=event)
 

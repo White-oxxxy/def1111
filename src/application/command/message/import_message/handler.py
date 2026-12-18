@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.command.message.import_message.command import ImportMessageCommand
 from src.application.command.message.import_message.exception import (
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 class ImportMessageCommandHandler(
     MessageStreamHandler[ImportMessageCommand],
 ):
+    @override
     async def handle(self, command: ImportMessageCommand) -> None:
         log_context = self._log_context(
             logger,

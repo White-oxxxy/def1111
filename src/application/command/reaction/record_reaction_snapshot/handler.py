@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.command.message.streams import MessageStreamHandler
 from src.application.command.reaction.record_reaction_snapshot.command import (
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 class RecordReactionSnapshotCommandHandler(
     MessageStreamHandler[RecordReactionSnapshotCommand],
 ):
+    @override
     async def handle(self, command: RecordReactionSnapshotCommand) -> None:
         log_context = self._log_context(
             logger,

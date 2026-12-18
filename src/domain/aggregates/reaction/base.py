@@ -2,6 +2,7 @@ from dataclasses import (
     dataclass,
     field,
 )
+from typing import override
 
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.aggregates.reaction.exception import (
@@ -57,25 +58,23 @@ class MessageReactionAggregate(ActivityAggregate):
             self._apply(event=event)
 
     def _validate_event(
-        self, 
+        self,
         event: ReactionDomainEvent,
     ) -> ReactionStreamKey:
         self._check_stream(event=event)
-    
+
         key = (
             event.guild_discord_id,
             event.channel_discord_id,
             event.message_discord_id,
         )
-        
-        if (
-            self._stream_key is not None 
-            and self._stream_key != key
-        ):
+
+        if self._stream_key is not None and self._stream_key != key:
             raise ReactionsBelongsToDifferentMessageException()
-    
+
         return key
-    
+
+    @override
     def _when(
         self,
         event: DomainEvent,
@@ -88,28 +87,28 @@ class MessageReactionAggregate(ActivityAggregate):
         match event:
             case ReactionAddedDomainEvent():
                 self._active.add(event.reaction)
-                
+
             case ReactionRemovedDomainEvent():
                 self._active.discard(event.reaction)
-                
+
             case ReactionsClearedDomainEvent():
                 self._active.clear()
-                
+
             case ReactionStateSnapshotRecordedDomainEvent():
                 self._active = set(event.reactions)
-                
+
             case EmojiReactionsClearedDomainEvent():
                 self._active = {
                     reaction
                     for reaction in self._active
                     if reaction.emoji_key != event.emoji
                 }
-                  
+
             case MessageReactionClosedDomainEvent():
                 self._active.clear()
                 self.closed = True
 
             case _:
                 raise UnsupportedReactionEventException(event=event)
-        
+
         self._stream_key = key

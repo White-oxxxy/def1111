@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import override
 
 from src.application.command.base import BaseCommandHandler
 from src.application.command.media.store_message_media.command import (
@@ -26,6 +27,7 @@ class StoreMessageMediaCommandHandler(BaseCommandHandler[StoreMessageMediaComman
     _media_files: MediaFileDataMapper
     _event_bus: EventBus
 
+    @override
     async def handle(self, command: StoreMessageMediaCommand) -> None:
         reference = command.upload.reference
         log_context = HandlerLogContext(

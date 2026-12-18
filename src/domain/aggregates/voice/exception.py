@@ -29,7 +29,7 @@ class VoiceAggregateException(
 )
 class UnsupportedVoiceEventException(VoiceAggregateException):
     event: VoiceDomainEvent
-    
+
     @property
     def message(self) -> str:
         message = f"Unsupported voice event: {type(self.event).__name__}"
@@ -77,13 +77,13 @@ class VoicesChannelDiscordIdCannotBeNoneException(VoiceAggregateException):
 
 
 @dataclass(
-    frozen=True, 
-    slots=True, 
+    frozen=True,
+    slots=True,
     eq=False,
 )
 class ConnectedVoiceFlagsRequiredException(VoiceAggregateException):
     @property
     def message(self) -> str:
         message = "Voice flags are required for an observation with a channel"
-        
-        return message 
+
+        return message

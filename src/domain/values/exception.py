@@ -34,7 +34,7 @@ class EmptyValueException(ValueObjectException):
     @property
     def message(self) -> str:
         message = "Value cannot be empty!"
-    
+
         return message
 
 
@@ -49,7 +49,9 @@ class ValueTooLongException(ValueObjectException):
 
     @property
     def message(self) -> str:
-        message = f"Value too long! Current len {self.current_len}, max len {self._max_len}"
+        message = (
+            f"Value too long! Current len {self.current_len}, max len {self._max_len}"
+        )
 
         return message
 
@@ -65,7 +67,9 @@ class ValueTooShortException(ValueObjectException):
 
     @property
     def message(self) -> str:
-        message = f"Value too short! Current len {self.current_len}, min len {self._min_len}"
+        message = (
+            f"Value too short! Current len {self.current_len}, min len {self._min_len}"
+        )
 
         return message
 
@@ -90,7 +94,7 @@ class InvalidNumberTypeException(ValueObjectException):
 )
 class NumberIsntIntegerException(ValueObjectException):
     current_number: Number
-    
+
     @property
     def message(self) -> str:
         message = f"Number must be integer! Current number type is {type(self.current_number)}"

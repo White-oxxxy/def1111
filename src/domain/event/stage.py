@@ -9,7 +9,7 @@ from src.domain.values.stage.base import (
 
 
 @dataclass(
-    kw_only=True, 
+    kw_only=True,
     slots=True,
 )
 class StageInstanceDomainEvent(ActivityDomainEvent):
@@ -18,7 +18,7 @@ class StageInstanceDomainEvent(ActivityDomainEvent):
 
 
 @dataclass(
-    kw_only=True, 
+    kw_only=True,
     slots=True,
 )
 class StageInstanceDiscoveredDomainEvent(StageInstanceDomainEvent):
@@ -27,7 +27,7 @@ class StageInstanceDiscoveredDomainEvent(StageInstanceDomainEvent):
 
 
 @dataclass(
-    kw_only=True, 
+    kw_only=True,
     slots=True,
 )
 class StageInstanceStartedDomainEvent(StageInstanceDomainEvent):
@@ -36,7 +36,7 @@ class StageInstanceStartedDomainEvent(StageInstanceDomainEvent):
 
 
 @dataclass(
-    kw_only=True, 
+    kw_only=True,
     slots=True,
 )
 class StageTopicChangedDomainEvent(StageInstanceDomainEvent):
@@ -45,7 +45,7 @@ class StageTopicChangedDomainEvent(StageInstanceDomainEvent):
 
 
 @dataclass(
-    kw_only=True, 
+    kw_only=True,
     slots=True,
 )
 class StageInstanceEndedDomainEvent(StageInstanceDomainEvent):

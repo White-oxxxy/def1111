@@ -22,4 +22,5 @@ class DomainEvent(ABC):
     aggregate_version: AggregateVersion
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC), init=False)
 
+
 TDomainEvent = TypeVar("TDomainEvent", bound=DomainEvent)

@@ -48,7 +48,9 @@ class EventNotRegisteredException(EventStoreException):
 
     @property
     def message(self) -> str:
-        message = f"Событие '{self.event_name}' с версией {self.version} не зарегистрировано."
+        message = (
+            f"Событие '{self.event_name}' с версией {self.version} не зарегистрировано."
+        )
 
         return message
 

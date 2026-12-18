@@ -21,6 +21,6 @@ CommandType = TypeVar("CommandType", bound=BaseCommand)
 class BaseCommandHandler[CommandType](ABC):
     @abstractmethod
     async def handle(
-        self, 
+        self,
         command: CommandType,
     ) -> None: ...
