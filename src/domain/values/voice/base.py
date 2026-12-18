@@ -1,11 +1,6 @@
 from dataclasses import dataclass
-from datetime import datetime
-from typing import TypedDict
 
 from src.domain.values.base import CompositeValueObject
-from src.domain.values.entity import EntityIdValue
-from src.domain.values.guild import GuildDiscordIdValue
-from src.domain.values.user import UserDiscordIdValue
 from src.domain.values.voice.exception import InvalidVoiceFlagsException
 
 
@@ -30,10 +25,3 @@ class VoiceFlagsValue(CompositeValueObject):
         )
         if not all(isinstance(value, bool) for value in flags):
             raise InvalidVoiceFlagsException()
-
-
-class VoiceEventContext(TypedDict):
-    aggregate_id: EntityIdValue
-    guild_discord_id: GuildDiscordIdValue
-    user_discord_id: UserDiscordIdValue
-    observed_at: datetime

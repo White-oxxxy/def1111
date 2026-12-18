@@ -7,7 +7,6 @@ from typing import override
 
 from src.domain.aggregates.activity.base import ActivityAggregate
 from src.domain.aggregates.voice.exception import (
-    ConnectedVoiceFlagsRequiredException,
     EventTypeIsntBelongToVoiceException,
     UnsupportedVoiceEventException,
     VoiceObrevationDifferentStreamException,
@@ -16,23 +15,16 @@ from src.domain.aggregates.voice.exception import (
 from src.domain.event.base import DomainEvent
 from src.domain.event.voice import (
     ConnectedVoiceStateRecordedDomainEvent,
-    VoiceChannelJoinedDomainEvent,
     VoiceChannelLeftDomainEvent,
-    VoiceChannelMovedDomainEvent,
     VoiceChannelObservationInterruptedDomainEvent,
     VoiceDomainEvent,
-    VoiceFlagsChangedDomainEvent,
-    VoicePresenceDiscoveredDomainEvent,
-    VoicePresenceReconciledDomainEvent,
     VoiceStateRecordedDomainEvent,
 )
+from src.domain.factories.voice import VoiceEventFactory
 from src.domain.values.channel import ChannelDiscordIdValue
 from src.domain.values.guild import GuildDiscordIdValue
 from src.domain.values.user import UserDiscordIdValue
-from src.domain.values.voice.base import (
-    VoiceEventContext,
-    VoiceFlagsValue,
-)
+from src.domain.values.voice.base import VoiceFlagsValue
 
 
 @dataclass(
@@ -71,68 +63,17 @@ class VoiceAggregate(ActivityAggregate):
             guild_discord_id=guild_discord_id,
         )
 
-        context: VoiceEventContext = {
-            "aggregate_id": self.id,
-            "guild_discord_id": guild_discord_id,
-            "user_discord_id": user_discord_id,
-            "observed_at": observed_at,
-        }
-        if flags is None:
-            if channel_discord_id is not None:
-                raise ConnectedVoiceFlagsRequiredException()
-
-            flags = VoiceFlagsValue()
-
-        event: VoiceDomainEvent
-        previous: ChannelDiscordIdValue | None = self.channel_discord_id
-
-        if self.interrupted:
-            event = VoicePresenceReconciledDomainEvent(
-                **context,
-                channel_discord_id=channel_discord_id,
-                voice_flags=flags,
-            )
-
-        elif snapshot and not self._observed:
-            event = VoicePresenceDiscoveredDomainEvent(
-                **context, channel_discord_id=channel_discord_id, voice_flags=flags
-            )
-
-        elif channel_discord_id is None:
-            if previous is None:
-                return
-
-            event = VoiceChannelLeftDomainEvent(
-                **context,
-                previous_channel_discord_id=previous,
-            )
-
-        elif previous is None:
-            event = VoiceChannelJoinedDomainEvent(
-                **context,
-                channel_discord_id=channel_discord_id,
-                voice_flags=flags,
-            )
-
-        elif channel_discord_id != previous:
-            event = VoiceChannelMovedDomainEvent(
-                **context,
-                channel_discord_id=channel_discord_id,
-                voice_flags=flags,
-                previous_channel_discord_id=previous,
-            )
-
-        elif flags != self.flags:
-            event = VoiceFlagsChangedDomainEvent(
-                **context,
-                channel_discord_id=channel_discord_id,
-                voice_flags=flags,
-            )
-
-        else:
-            return
-
-        self._apply(event)
+        event = VoiceEventFactory.from_observation(
+            self,
+            guild_discord_id=guild_discord_id,
+            user_discord_id=user_discord_id,
+            channel_discord_id=channel_discord_id,
+            observed_at=observed_at,
+            flags=flags,
+            first_snapshot=snapshot and not self._observed,
+        )
+        if event is not None:
+            self._apply(event)
 
     def interrupt(
         self,
