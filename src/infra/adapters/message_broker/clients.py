@@ -14,13 +14,16 @@ def create_kafka_broker(settings: KafkaSettings) -> KafkaBroker:
         security = SASLPlaintext(
             username=settings.sasl_username,
             password=settings.sasl_password,
-            use_ssl=True,
+            use_ssl=settings.sasl_use_ssl,
         )
 
     return KafkaBroker(
         bootstrap_servers=settings.bootstrap_servers,
         client_id=settings.client_id,
         security=security,
+        partitioner=settings.partitioner,
+        enable_idempotence=settings.enable_idempotence,
+        acks=settings.acks,
     )
 
 

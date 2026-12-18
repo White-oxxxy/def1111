@@ -1,6 +1,5 @@
 from unittest.mock import patch
 
-import pytest
 from faststream.security import SASLPlaintext
 
 from src.infra.adapters.message_broker import clients
@@ -10,12 +9,14 @@ from src.infra.adapters.message_broker.settings import (
 )
 
 
-def test_kafka_sasl_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("KAFKA_SASL_USERNAME", "analytics")
-    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "test-password")
+def test_kafka_sasl_settings() -> None:
     settings = KafkaSettings(
         bootstrap_servers=("one:9093", "two:9093"),
         client_id="analytics-outbox",
+        sasl_username="analytics",
+        sasl_password="test-password",
+        partitioner="consistent",
+        acks=-1,
     )
 
     with patch.object(clients, "KafkaBroker") as broker:
@@ -24,6 +25,9 @@ def test_kafka_sasl_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     options = broker.call_args.kwargs
     assert options["bootstrap_servers"] == settings.bootstrap_servers
     assert options["client_id"] == settings.client_id
+    assert options["partitioner"] == "consistent"
+    assert options["enable_idempotence"] is True
+    assert options["acks"] == -1
     security = options["security"]
     assert isinstance(security, SASLPlaintext)
     assert security.use_ssl
@@ -31,11 +35,10 @@ def test_kafka_sasl_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     assert security.password == "test-password"
 
 
-def test_registry_basic_auth(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(
-        "SCHEMA_REGISTRY_BASIC_AUTH_USER_INFO", "analytics:test-password"
+def test_registry_basic_auth() -> None:
+    settings = SchemaRegistrySettings(
+        url="https://registry", basic_auth_user_info="analytics:test-password"
     )
-    settings = SchemaRegistrySettings(url="https://registry")
 
     with patch.object(clients, "AsyncSchemaRegistryClient") as registry:
         clients.create_schema_registry_client(settings)

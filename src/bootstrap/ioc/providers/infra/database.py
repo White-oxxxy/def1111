@@ -11,15 +11,17 @@ from src.infra.db.settings import CockroachSettings
 class DatabaseProvider(Provider):
     @provide(scope=Scope.APP)
     async def engine(self, settings: CockroachSettings) -> AsyncIterator[AsyncEngine]:
-        engine = create_engine(settings.url)
+        engine = create_engine(settings)
         try:
             yield engine
         finally:
             await engine.dispose()
 
     @provide(scope=Scope.APP)
-    def session_factory(self, engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-        return create_session_factory(engine)
+    def session_factory(
+        self, engine: AsyncEngine, settings: CockroachSettings
+    ) -> async_sessionmaker[AsyncSession]:
+        return create_session_factory(engine, settings)
 
     @provide(scope=Scope.REQUEST)
     async def session(

@@ -22,3 +22,7 @@ class InfraException(
         message = "Infra exception!"
 
         return message
+
+
+class ConfigError(ValueError):
+    pass

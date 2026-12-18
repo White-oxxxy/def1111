@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import make_url, text
 
 from src.infra.config_loader import load_config
-from src.infra.db.engine import create_engine
+from src.infra.db.engine import create_database_url, create_engine
 from src.infra.db.settings import CockroachSettings
 
 
@@ -22,7 +22,9 @@ user = {json.dumps(url.username)}
 database = {json.dumps(url.database)}
 """)
     settings = load_config(CockroachSettings, "cockroach", config_path)
-    engine = create_engine(settings.url.set(query=url.query))
+    engine = create_engine(
+        settings, url=create_database_url(settings).set(query=url.query)
+    )
     try:
         async with engine.connect() as connection:
             assert (

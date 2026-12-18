@@ -5,11 +5,22 @@ import pytest
 
 from src.bootstrap.config import Config, Process, load_process_config
 from src.bootstrap.ioc.container import create_container
+from src.infra.adapters.elasticsearch.exception import (
+    ElasticsearchConfigurationException,
+)
+from src.infra.adapters.log.exception import LoggingConfigurationException
+from src.infra.adapters.media_files.exception import InvalidMediaUploadSettingsException
+from src.infra.adapters.media_source.exception import (
+    CollectorMediaConfigurationException,
+)
+from src.infra.adapters.message_broker.config_validator import KafkaConfigValidator
 from src.infra.adapters.message_broker.settings import (
     KafkaSettings,
     SchemaRegistrySettings,
 )
+from src.infra.adapters.s3.exception import S3ConfigurationException
 from src.infra.config_loader import ConfigError, load_config
+from src.infra.db.engine import create_database_url
 from src.infra.db.settings import CockroachSettings
 
 
@@ -39,9 +50,10 @@ def clear_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_connection_addresses(path: str, host: str, broker: str, registry: str) -> None:
     config = load_process_config("outbox", path)
     assert config.cockroach is not None
-    assert config.cockroach.url.host == host
-    assert config.cockroach.url.port == 26257
-    assert config.cockroach.url.drivername == "cockroachdb+asyncpg"
+    url = create_database_url(config.cockroach)
+    assert url.host == host
+    assert url.port == 26257
+    assert url.drivername == "cockroachdb+asyncpg"
     assert config.kafka is not None
     assert config.kafka.bootstrap_servers == (broker,)
     assert config.schema_registry is not None
@@ -76,8 +88,9 @@ url = "https://registry"
         kafka = await container.get(KafkaSettings)
         registry = await container.get(SchemaRegistrySettings)
         assert db is config.cockroach
-        assert db.url.database == "analytics"
-        assert db.url.password == "private@:/db"
+        url = create_database_url(db)
+        assert url.database == "analytics"
+        assert url.password == "private@:/db"
         assert kafka is config.kafka
         assert kafka.bootstrap_servers == ("one:9092", "two:9092")
         assert kafka.sasl_username == "private-user"
@@ -86,7 +99,7 @@ url = "https://registry"
         assert registry.basic_auth_user_info == "user:private-key"
         assert not registry.auto_register
         assert "private" not in repr(config)
-        assert "private" not in str(db.url)
+        assert "private" not in str(url)
 
 
 @pytest.mark.parametrize(
@@ -157,6 +170,85 @@ def test_database_only_for_migrations(
     )
     monkeypatch.setenv("KAFKA_SASL_PASSWORD", "private")
     db = load_config(CockroachSettings, "cockroach", config_path)
-    assert db.url.username == "app"
+    assert create_database_url(db).username == "app"
     with pytest.raises(ConfigError, match="KAFKA_SASL_USERNAME"):
         load_config(KafkaSettings, "kafka", config_path)
+
+
+def test_kafka_settings_are_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "private")
+    settings = KafkaSettings(bootstrap_servers=())
+    assert settings.sasl_password is None
+    with pytest.raises(ConfigError, match="bootstrap_servers"):
+        KafkaConfigValidator.validate(settings)
+
+
+def test_kafka_settings_from_toml(config_path: Path) -> None:
+    config_path.write_text("""
+[kafka]
+bootstrap_servers = ["broker:9092"]
+client_id = "custom"
+partitioner = "consistent"
+acks = -1
+enable_idempotence = true
+""")
+    settings = load_config(KafkaSettings, "kafka", config_path)
+    assert settings.client_id == "custom"
+    assert settings.partitioner == "consistent"
+    assert settings.acks == -1
+    assert settings.enable_idempotence
+
+
+@pytest.mark.parametrize(
+    ("option", "error"),
+    [
+        ('partitioner = "random"', "partitioner"),
+        ("acks = 1", "acks"),
+        ("enable_idempotence = false", "enable_idempotence"),
+        ("sasl_use_ssl = false", "TLS"),
+    ],
+)
+def test_incompatible_kafka_configuration_prevents_start(
+    config_path: Path, monkeypatch: pytest.MonkeyPatch, option: str, error: str
+) -> None:
+    monkeypatch.setenv("KAFKA_SASL_USERNAME", "private-user")
+    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "private-password")
+    config_path.write_text(f"""
+[logging]
+[cockroach]
+host = "database"
+user = "app"
+database = "analytics"
+[kafka]
+bootstrap_servers = ["broker:9092"]
+{option}
+[schema_registry]
+url = "https://registry"
+""")
+    with pytest.raises(ConfigError, match=error) as exc:
+        load_process_config("outbox", config_path)
+    assert "private" not in "".join(format_exception(exc.value))
+
+
+@pytest.mark.parametrize(
+    ("text", "exception"),
+    [
+        ('[logging]\nformat="xml"', LoggingConfigurationException),
+        ('[elasticsearch]\nurl=""', ElasticsearchConfigurationException),
+        ('[s3]\nbucket=""', S3ConfigurationException),
+        ('[s3]\nbucket="files"\nsignature_version=""', S3ConfigurationException),
+        ("[media_upload]\nlease_seconds=1", InvalidMediaUploadSettingsException),
+        (
+            '[collector]\nurl="https://collector"\ntimeout_seconds=0',
+            CollectorMediaConfigurationException,
+        ),
+    ],
+)
+def test_adapter_validators_run_on_load(
+    config_path: Path,
+    text: str,
+    exception: type[Exception],
+) -> None:
+    config_path.write_text(text)
+    with pytest.raises(exception):
+        load_config(Config, path=config_path)

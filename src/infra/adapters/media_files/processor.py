@@ -24,6 +24,7 @@ from src.application.ports.transactional_manager import TransactionalManager
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.context import LogContext
 from src.infra.adapters.media_files.exception import MediaIntegrityException
+from src.infra.adapters.media_files.retry import MediaUploadRetryPolicy
 from src.infra.adapters.media_files.settings import MediaUploadSettings
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,9 @@ class MediaUploadProcessor:
                 return await self._failure(
                     lease,
                     err,
-                    retry_after=self._settings.retry_delay(lease.attempts),
+                    retry_after=MediaUploadRetryPolicy.retry_delay(
+                        self._settings, lease.attempts
+                    ),
                 )
 
             async with self._transactional_manager.transaction():

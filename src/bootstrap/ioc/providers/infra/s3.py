@@ -23,7 +23,7 @@ class S3Provider(Provider):
                 "s3",
                 endpoint_url=settings.endpoint_url,
                 region_name=settings.region,
-                config=AioConfig(signature_version="s3v4"),
+                config=AioConfig(signature_version=settings.signature_version),
             ) as client:
                 yield cast(S3Client, client)
 

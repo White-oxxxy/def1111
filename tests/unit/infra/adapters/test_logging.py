@@ -15,6 +15,7 @@ from src.application.handler_log import HandlerLogContext
 from src.infra.adapters.inbox_outbox.adapters import inbox, outbox
 from src.infra.adapters.inbox_outbox.message import InboxSubscription
 from src.infra.adapters.log.config import LoggingConfig
+from src.infra.adapters.log.config_validator import LoggingConfigValidator
 from src.infra.adapters.log.constants import LogType
 from src.infra.adapters.log.exception import LoggingConfigurationException
 from src.infra.adapters.log.main import configure_logging
@@ -331,8 +332,9 @@ def test_console_format(
     [("INFO", "file"), ("verbose", "json")],
 )
 def test_invalid_logging_config(level: str, output_format: str) -> None:
+    settings = LoggingConfig(level=level, format=output_format)
     with pytest.raises(LoggingConfigurationException):
-        LoggingConfig(level=level, format=output_format)
+        LoggingConfigValidator.validate(settings)
 
 
 def test_handler_analytics_retain_inbox_context_in_json(

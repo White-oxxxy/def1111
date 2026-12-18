@@ -7,10 +7,17 @@ host = "cockroach"
 port = 26257
 database = "defaultdb"
 user = "root"
+pool_pre_ping = true
+hide_parameters = true
+expire_on_commit = false
 
 [kafka]
 bootstrap_servers = ["kafka:29092"]
 client_id = "discord-analytics"
+partitioner = "consistent_random"
+enable_idempotence = true
+acks = "all"
+sasl_use_ssl = true
 
 [schema_registry]
 url = "http://schema_registry:8081"
@@ -23,6 +30,7 @@ analytics_prefix = "analytics"
 
 [s3]
 bucket = "media"
+signature_version = "s3v4"
 region = "us-east-1"
 endpoint_url = "http://s3:5000"
 

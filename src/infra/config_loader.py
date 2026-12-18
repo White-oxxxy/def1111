@@ -1,9 +1,18 @@
 import os
 import tomllib
 from collections.abc import Callable
+from dataclasses import is_dataclass, replace
 from pathlib import Path
 
-from adaptix import DebugTrail, ExtraForbid, Retort, name_mapping
+from adaptix import (
+    Chain,
+    DebugTrail,
+    ExtraForbid,
+    Provider,
+    Retort,
+    loader,
+    name_mapping,
+)
 from adaptix.load_error import (
     ExtraFieldsLoadError,
     LoadError,
@@ -12,20 +21,88 @@ from adaptix.load_error import (
 )
 from adaptix.struct_trail import get_trail
 
+from src.infra.adapters.elasticsearch.config_validator import (
+    ElasticsearchConfigValidator,
+)
+from src.infra.adapters.elasticsearch.settings import ElasticsearchSettings
+from src.infra.adapters.log.config import LoggingConfig
+from src.infra.adapters.log.config_validator import LoggingConfigValidator
+from src.infra.adapters.media_files.config_validator import MediaUploadConfigValidator
+from src.infra.adapters.media_files.settings import MediaUploadSettings
+from src.infra.adapters.media_source.config_validator import (
+    CollectorMediaConfigValidator,
+)
+from src.infra.adapters.media_source.settings import CollectorMediaSettings
+from src.infra.adapters.message_broker.config_validator import (
+    KafkaConfigValidator,
+    SchemaRegistryConfigValidator,
+)
+from src.infra.adapters.message_broker.settings import (
+    KafkaSettings,
+    SchemaRegistrySettings,
+)
+from src.infra.adapters.s3.config_validator import S3ConfigValidator
+from src.infra.adapters.s3.settings import S3Settings
+from src.infra.db.config_validator import CockroachConfigValidator
+from src.infra.db.settings import CockroachSettings
+from src.infra.exception import ConfigError
+
 DEFAULT_CONFIG_PATH = "./config/config.toml"
 
+
+def _section[T](
+    config_type: type[T], validate: Callable[[T], None], **secrets: str
+) -> tuple[Provider, ...]:
+    def prepare(settings: T) -> T:
+        if secrets:
+            if not is_dataclass(settings) or isinstance(settings, type):
+                raise TypeError("Expected configuration dataclass")
+            values = {field: os.getenv(name) or None for field, name in secrets.items()}
+            settings = replace(settings, **values)
+        validate(settings)
+        return settings
+
+    providers = [loader(config_type, prepare, chain=Chain.LAST)]
+    if secrets:
+        providers.append(name_mapping(config_type, skip=tuple(secrets)))
+    return tuple(providers)
+
+
 _retort = Retort(
-    recipe=[name_mapping(extra_in=ExtraForbid())],
+    recipe=[
+        *_section(LoggingConfig, LoggingConfigValidator.validate),
+        *_section(
+            CockroachSettings,
+            CockroachConfigValidator.validate,
+            password="COCKROACH_PASSWORD",
+        ),
+        *_section(
+            KafkaSettings,
+            KafkaConfigValidator.validate,
+            sasl_username="KAFKA_SASL_USERNAME",
+            sasl_password="KAFKA_SASL_PASSWORD",
+        ),
+        *_section(
+            SchemaRegistrySettings,
+            SchemaRegistryConfigValidator.validate,
+            basic_auth_user_info="SCHEMA_REGISTRY_BASIC_AUTH_USER_INFO",
+        ),
+        *_section(
+            ElasticsearchSettings,
+            ElasticsearchConfigValidator.validate,
+            api_key="ELASTICSEARCH_API_KEY",
+        ),
+        *_section(
+            CollectorMediaSettings,
+            CollectorMediaConfigValidator.validate,
+            token="COLLECTOR_MEDIA_TOKEN",
+        ),
+        *_section(MediaUploadSettings, MediaUploadConfigValidator.validate),
+        *_section(S3Settings, S3ConfigValidator.validate),
+        name_mapping(extra_in=ExtraForbid()),
+    ],
     debug_trail=DebugTrail.DISABLE,
 )
-
-
-class ConfigError(ValueError):
-    pass
-
-
-def env_secret(name: str) -> Callable[[], str | None]:
-    return lambda: os.getenv(name) or None
 
 
 def load_config[T](

@@ -10,7 +10,9 @@ from src.application.ports.media_source.exception import (
     MediaSourceException,
 )
 from src.application.ports.media_source.port import MediaSource
+from src.infra.adapters.media_files.config_validator import MediaUploadConfigValidator
 from src.infra.adapters.media_files.exception import InvalidMediaUploadSettingsException
+from src.infra.adapters.media_files.retry import MediaUploadRetryPolicy
 from src.infra.adapters.media_files.settings import MediaUploadSettings
 from src.infra.adapters.media_source.adapter import CollectorMediaSourceAdapter
 from src.infra.adapters.media_source.exception import (
@@ -72,9 +74,13 @@ def test_backoff_is_bounded() -> None:
         max_attempts=4, retry_seconds=10, max_retry_seconds=15
     )
     for attempt, maximum in ((1, 10), (2, 15), (3, 15)):
-        delay = settings.retry_delay(attempt)
+        delay = MediaUploadRetryPolicy.retry_delay(settings, attempt)
         assert delay is not None
         assert maximum / 2 <= delay.total_seconds() <= maximum
-    assert settings.retry_delay(4) is None
+    assert MediaUploadRetryPolicy.retry_delay(settings, 4) is None
+
+
+def test_invalid_media_settings() -> None:
+    settings = MediaUploadSettings(lease_seconds=1)
     with pytest.raises(InvalidMediaUploadSettingsException):
-        MediaUploadSettings(lease_seconds=1)
+        MediaUploadConfigValidator.validate(settings)

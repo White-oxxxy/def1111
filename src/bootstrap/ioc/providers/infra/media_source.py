@@ -20,8 +20,8 @@ class MediaSourceProvider(Provider):
         async with AsyncClient(
             base_url=settings.url,
             headers=headers,
-            follow_redirects=False,
-            trust_env=False,
-            timeout=30,
+            follow_redirects=settings.follow_redirects,
+            trust_env=settings.trust_env,
+            timeout=settings.timeout_seconds,
         ) as client:
             yield CollectorMediaSourceAdapter(client)
