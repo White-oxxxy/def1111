@@ -42,7 +42,9 @@ class InboxEventMapper:
         return self._incoming.to_message(event, subscription)
 
     def to_event(self, message: InboxMessage) -> BaseIntegrationEvent:
-        return self._events.to_event(message, self._validator.resolve(message))
+        event = self._events.to_event(message, self._validator.resolve(message))
+        self._validator.validate(event)
+        return event
 
 
 @dataclass(

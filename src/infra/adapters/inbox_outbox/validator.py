@@ -7,9 +7,16 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
     IntegrationEventConversionException,
     IntegrationEventNotRegisteredException,
 )
+from src.infra.adapters.inbox_outbox.history_validator import HistoryEventValidator
 from src.infra.adapters.inbox_outbox.message import InboxMessage, OutboxMessage
 from src.infra.adapters.message_broker.integration_events.base import (
     BaseIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.guild_history import (
+    GuildHistoryIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.history_coverage import (
+    HistoryCoverageIntegrationEvent,
 )
 
 INTEGRATION_METADATA = frozenset(field.name for field in fields(BaseIntegrationEvent))
@@ -30,6 +37,11 @@ class IntegrationEventValidator:
             outgoing and not self._event_type_map.can_publish(event_class)
         ):
             raise IntegrationEventNotRegisteredException(event_name=event.event_type)
+
+        if isinstance(event, GuildHistoryIntegrationEvent):
+            HistoryEventValidator.validate_fact(event)
+        elif isinstance(event, HistoryCoverageIntegrationEvent):
+            HistoryEventValidator.validate_coverage(event)
 
     def resolve(
         self, message: InboxMessage | OutboxMessage
