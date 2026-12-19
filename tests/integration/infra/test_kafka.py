@@ -14,6 +14,31 @@ from src.infra.adapters.message_broker.integration_events.base import (
 from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
 )
+from src.infra.adapters.message_broker.integration_events.discord_profile import (
+    DiscordProfileSnapshotIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.guild_channel import (
+    GuildChannelDeletedIntegrationEvent,
+    GuildChannelSnapshotIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.guild_directory import (
+    GuildDirectoryIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.guild_history import (
+    GuildMemberRoleRecordedIntegrationEvent,
+    GuildMembershipRecordedIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.guild_member import (
+    GuildMemberSnapshotIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.guild_role import (
+    GuildRoleDeletedIntegrationEvent,
+    GuildRoleSnapshotIntegrationEvent,
+)
+from src.infra.adapters.message_broker.integration_events.history_coverage import (
+    CollectionCoverageChangedIntegrationEvent,
+    GuildHistoryCoverageChangedIntegrationEvent,
+)
 from src.infra.adapters.message_broker.integration_events.observation import (
     MessageObservation,
     MessageObservedIntegrationEvent,
@@ -38,6 +63,37 @@ async def test_round_trip(
     event: EventDeletedIntegrationEvent,
 ) -> None:
     await _round_trip(kafka_apps, event)
+
+
+async def test_guild_channel_order(
+    kafka_apps: tuple[AsyncContainer, AsyncContainer],
+    guild_channel_snapshot: GuildChannelSnapshotIntegrationEvent,
+    guild_channel_deleted: GuildChannelDeletedIntegrationEvent,
+) -> None:
+    await _round_trip(kafka_apps, guild_channel_snapshot, guild_channel_deleted)
+
+
+async def test_member_sync_order(
+    kafka_apps: tuple[AsyncContainer, AsyncContainer],
+    member_events: tuple[GuildDirectoryIntegrationEvent, ...],
+) -> None:
+    await _round_trip(kafka_apps, member_events[0], *member_events[1:])
+
+
+async def test_profile_snapshot(
+    kafka_apps: tuple[AsyncContainer, AsyncContainer],
+    profile_snapshot: DiscordProfileSnapshotIntegrationEvent,
+) -> None:
+    await _round_trip(kafka_apps, profile_snapshot)
+
+
+async def test_role_order(
+    kafka_apps: tuple[AsyncContainer, AsyncContainer],
+    role_events: tuple[
+        GuildRoleSnapshotIntegrationEvent, GuildRoleDeletedIntegrationEvent
+    ],
+) -> None:
+    await _round_trip(kafka_apps, *role_events)
 
 
 async def test_collector_message(
@@ -97,6 +153,31 @@ async def test_channel_order(
             aggregate_id=str(observation_id),
         ),
     )
+
+
+async def test_member_history_order(
+    kafka_apps: tuple[AsyncContainer, AsyncContainer],
+    member_snapshot: GuildMemberSnapshotIntegrationEvent,
+    role_change: GuildMemberRoleRecordedIntegrationEvent,
+    member_exit: GuildMembershipRecordedIntegrationEvent,
+    corrected_exit: GuildMembershipRecordedIntegrationEvent,
+    checkpoint: GuildHistoryCoverageChangedIntegrationEvent,
+) -> None:
+    await _round_trip(
+        kafka_apps,
+        member_snapshot,
+        role_change,
+        member_exit,
+        corrected_exit,
+        checkpoint,
+    )
+
+
+async def test_collection_recovery(
+    kafka_apps: tuple[AsyncContainer, AsyncContainer],
+    recovery: tuple[CollectionCoverageChangedIntegrationEvent, ...],
+) -> None:
+    await _round_trip(kafka_apps, recovery[0], *recovery[1:])
 
 
 async def _round_trip(

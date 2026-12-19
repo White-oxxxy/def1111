@@ -106,7 +106,15 @@ docker compose -f docker_compose/app.yaml -f docker_compose/messaging.yaml confi
 
 ## Protobuf
 
-Сборка 1.5.0 содержит 14 контрактов наблюдений Collector версии 1 для всех 17 команд наблюдений. [Обработчик голоса](src/infra/adapters/observations/voice.py) различает изменение состояния, сверку и разрыв наблюдения. [Обработчик Stage](src/infra/adapters/observations/stage.py) различает запуск, обнаружение идущего эфира, обновление темы и завершение.
+Сборка 1.9.0 добавляет необязательный `banner_hash` в [снимок глобального профиля](src/infra/adapters/message_broker/integration_events/discord_profile.py). [Контрактные тесты](tests/contract/test_guild_directory.py) проверяют приём снимков с баннером и без него, а также чтение записей Inbox предыдущей версии. Серверный баннер остаётся в снимке участника.
+
+Сборка 1.8.0 добавляет входные контракты [журнала членства и ролей](src/infra/adapters/message_broker/integration_events/guild_history.py) и [покрытия](src/infra/adapters/message_broker/integration_events/history_coverage.py). [Валидатор Inbox](src/infra/adapters/inbox_outbox/history_validator.py) проверяет версии и границы интервалов. Дата записи в журнале берётся из `occurred_at` или исходного `observed_at`. Повторная обработка сохраняет её. Обработчики журнала, проекции и расчёт статистики по поправкам остаются в плане.
+
+Сборка 1.7.0 добавляет восемь входных контрактов Guild Directory. [Глобальные профили](src/infra/adapters/message_broker/integration_events/discord_profile.py) и [роли](src/infra/adapters/message_broker/integration_events/guild_role.py) имеют отдельные топики. [Членство](src/infra/adapters/message_broker/integration_events/guild_member.py) и [статус сверки](src/infra/adapters/message_broker/integration_events/guild_member_sync.py) передаются по ключу `guild_id`. [Тесты Kafka](tests/integration/infra/test_kafka.py) проверяют порядок доставки на трёх партициях.
+
+[Снимок и удаление канала Guild Directory](src/infra/adapters/message_broker/integration_events/guild_channel.py) зарегистрированы только для приёма. Топик `discord.guilddirectory.channels.v1` использует ключ `guild_id:channel_id`. [Контрактные тесты](tests/contract/test_guild_channel.py) проверяют кодирование Protobuf, преобразование в сообщение Inbox и запрет публикации через Outbox. Обработчик локального каталога предстоит реализовать.
+
+Для всех 17 команд наблюдений Analytics используются 14 контрактов наблюдений Collector версии 1. [Обработчик голоса](src/infra/adapters/observations/voice.py) различает изменение состояния, сверку и разрыв наблюдения. [Обработчик Stage](src/infra/adapters/observations/stage.py) различает запуск, обнаружение идущего эфира, обновление темы и завершение.
 
 [Обработчик реакций](src/infra/adapters/observations/reaction.py) принимает добавление, снятие, очистку всех реакций или одного эмодзи и полный снимок активных реакций. Для снимка обязательны `source=reconciliation`, `complete=true` и уникальные ключи реакций.
 
@@ -114,7 +122,7 @@ docker compose -f docker_compose/app.yaml -f docker_compose/messaging.yaml confi
 
 [Мапперы Inbox и Outbox](src/infra/adapters/inbox_outbox/mappers.py) проверяют тип и версию контракта, а для Outbox также разрешение на публикацию. [MessageCommandFactory](src/infra/adapters/observations/factory.py) передаёт событие [валидатору](src/infra/adapters/observations/validator.py) и выбирает метод [конвертора Adaptix](src/infra/adapters/observations/convertor.py).
 
-Для публикации [OutboxProcessor](src/infra/adapters/inbox_outbox/processors/outbox.py) получает [KafkaEventRouter](src/infra/adapters/message_broker/routing.py) через Dishka. Маршрут и поля ключа заданы в `events.lock`. Уведомления проекций идут в `discord.analytics.activity.v1`, подтверждения файлов — в `discord.analytics.media.v1`, события Core — в `discord.core.events.v1`. [Правила доставки](https://github.com/White-oxxxy/discord-contracts/blob/develop/docs/kafka.md) описывают также входные топики Collector. Воркеры приёма остаются отдельным этапом.
+Для публикации [OutboxProcessor](src/infra/adapters/inbox_outbox/processors/outbox.py) получает [KafkaEventRouter](src/infra/adapters/message_broker/routing.py) через Dishka. Маршрут и поля ключа заданы в `events.lock`. Уведомления проекций идут в `discord.analytics.activity.v1`, подтверждения файлов — в `discord.analytics.media.v1`, события Core — в `discord.core.events.v1`. В [каталоге](src/infra/adapters/message_broker/protobuf/events.lock) также указаны входные топики Collector и Guild Directory. Воркеры приёма остаются отдельным этапом.
 
 Исходники схем Kafka и каталог событий находятся в [discord-contracts](https://github.com/White-oxxxy/discord-contracts). Analytics использует готовый [дескриптор](src/infra/adapters/message_broker/protobuf/events.pb). В [events.lock](src/infra/adapters/message_broker/protobuf/events.lock) зафиксированы версия сборки, SHA-256 и каталог. Для сборки, запуска и тестов сервиса достаточно этих файлов. Компилятор Protobuf и соседний репозиторий нужны только при обновлении или сверке с исходниками.
 
