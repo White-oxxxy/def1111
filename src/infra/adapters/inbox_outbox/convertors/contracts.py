@@ -16,6 +16,13 @@ from src.infra.adapters.inbox_outbox.exception.integration import (
 )
 from src.infra.adapters.message_broker.integration_events import (
     core,
+    discord_profile,
+    guild_channel,
+    guild_history,
+    guild_member,
+    guild_member_sync,
+    guild_role,
+    history_coverage,
     media,
     observation,
     reaction_observation,
@@ -172,6 +179,28 @@ class IntegrationEventTypeMap:
 
 def create_integration_event_type_map() -> IntegrationEventTypeMap:
     contracts = IntegrationEventTypeMap()
+    contracts.register_incoming(guild_channel.GuildChannelSnapshotIntegrationEvent)
+    contracts.register_incoming(guild_channel.GuildChannelDeletedIntegrationEvent)
+    contracts.register_incoming(discord_profile.DiscordProfileSnapshotIntegrationEvent)
+    contracts.register_incoming(guild_history.GuildMembershipRecordedIntegrationEvent)
+    contracts.register_incoming(guild_history.GuildMemberRoleRecordedIntegrationEvent)
+    contracts.register_incoming(
+        history_coverage.CollectionCoverageChangedIntegrationEvent
+    )
+    contracts.register_incoming(
+        history_coverage.GuildHistoryCoverageChangedIntegrationEvent
+    )
+    contracts.register_incoming(guild_member.GuildMemberSnapshotIntegrationEvent)
+    contracts.register_incoming(guild_member.GuildMembershipEndedIntegrationEvent)
+    contracts.register_incoming(
+        guild_member_sync.GuildMemberSyncStartedIntegrationEvent
+    )
+    contracts.register_incoming(
+        guild_member_sync.GuildMemberSyncCompletedIntegrationEvent
+    )
+    contracts.register_incoming(guild_member_sync.GuildMemberSyncFailedIntegrationEvent)
+    contracts.register_incoming(guild_role.GuildRoleSnapshotIntegrationEvent)
+    contracts.register_incoming(guild_role.GuildRoleDeletedIntegrationEvent)
     contracts.register_incoming(observation.MessageObservedIntegrationEvent)
     contracts.register_incoming(observation.MessageUpdateObservedIntegrationEvent)
     contracts.register_incoming(observation.MessageDeletionObservedIntegrationEvent)

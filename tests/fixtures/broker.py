@@ -16,6 +16,10 @@ from src.infra.adapters.message_broker.adapter import FastStreamKafkaAdapter
 from src.infra.adapters.message_broker.integration_events.core import (
     EventDeletedIntegrationEvent,
 )
+from src.infra.adapters.message_broker.integration_events.guild_channel import (
+    GuildChannelDeletedIntegrationEvent,
+    GuildChannelSnapshotIntegrationEvent,
+)
 from src.infra.adapters.message_broker.integration_events.observation import (
     MessageDeletionObservedIntegrationEvent,
     MessageObservation,
@@ -300,3 +304,29 @@ def stage_observation(
             source="gateway",
         )
     return event
+
+
+@pytest.fixture
+def guild_channel_snapshot() -> GuildChannelSnapshotIntegrationEvent:
+    return GuildChannelSnapshotIntegrationEvent(
+        aggregate_id=str(uuid4()),
+        aggregate_version=1,
+        guild_id="11",
+        channel_id="22",
+        valid_from=datetime(2026, 12, 1, tzinfo=UTC),
+        channel_type=0,
+    )
+
+
+@pytest.fixture
+def guild_channel_deleted(
+    guild_channel_snapshot: GuildChannelSnapshotIntegrationEvent,
+) -> GuildChannelDeletedIntegrationEvent:
+    snapshot = guild_channel_snapshot
+    return GuildChannelDeletedIntegrationEvent(
+        aggregate_id=snapshot.aggregate_id,
+        aggregate_version=2,
+        guild_id=snapshot.guild_id,
+        channel_id=snapshot.channel_id,
+        valid_from=snapshot.valid_from + timedelta(days=1),
+    )

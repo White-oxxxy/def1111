@@ -62,7 +62,7 @@ class ProtobufEventConvertor:
             always_print_fields_with_no_presence=True,
         )
 
-        for field in ("aggregate_version", "size_bytes"):
+        for field in ("aggregate_version", "size_bytes", "stream_position"):
             if field in data:
                 data[field] = int(data[field])
 
